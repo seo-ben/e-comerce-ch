@@ -1,0 +1,59 @@
+{
+  "info": {
+    "name": "Supermade E-Commerce API v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3001/api/v1" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Auth - Register",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/auth/register",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"camille@supermade.store\",\n  \"password\": \"Supermade2026!\",\n  \"firstName\": \"Camille\",\n  \"lastName\": \"Laurent\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Catalog - Home",
+      "request": { "method": "GET", "url": "{{baseUrl}}/home" }
+    },
+    {
+      "name": "Catalog - Products",
+      "request": { "method": "GET", "url": "{{baseUrl}}/products?page=1&limit=12" }
+    },
+    {
+      "name": "Cart - Add Item",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/cart/items",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"variantId\": \"var-1\",\n  \"quantity\": 1\n}" }
+      }
+    },
+    {
+      "name": "Checkout",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/checkout",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{token}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"camille@supermade.store\",\n  \"shippingAddress\": {\n    \"fullName\": \"Camille Laurent\",\n    \"line1\": \"10 Rue de Rivoli\",\n    \"city\": \"Paris\",\n    \"postalCode\": \"75001\",\n    \"country\": \"FR\",\n    \"phone\": \"+33600000000\"\n  }\n}"
+        }
+      }
+    }
+  ]
+}
