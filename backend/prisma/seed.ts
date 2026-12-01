@@ -152,15 +152,93 @@ async function main() {
         },
     });
 
-    // 3. ~60 Products (including HO-001)
-    const sampleImages = [
-        'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=80',
-        'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=900&q=80',
-        'https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?auto=format&fit=crop&w=900&q=80',
-        'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80',
-        'https://images.unsplash.com/photo-1588850561407-ed78c282e89b?auto=format&fit=crop&w=900&q=80',
-        'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=80',
-    ];
+    // 3. ~60 Products (including HO-001) with clean editorial names & category-matched images
+    const categoryImages: Record<string, string[]> = {
+        't-shirts': [
+            'https://images.unsplash.com/photo-1521572163474-6864f9cf17ab?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1583743814966-8936f5b7be1a?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=900&q=80',
+        ],
+        chemises: [
+            'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=900&q=80',
+        ],
+        polos: [
+            'https://images.unsplash.com/photo-1586363104862-3a5e2ab60d99?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1620799140408-edc6dcb6d633?auto=format&fit=crop&w=900&q=80',
+        ],
+        'tops-debardeurs': [
+            'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=900&q=80',
+        ],
+        blouses: [
+            'https://images.unsplash.com/photo-1485968579580-b6d095142e6e?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1551163943-3f6a855d1153?auto=format&fit=crop&w=900&q=80',
+        ],
+        'sweats-hoodies': [
+            'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1578768079052-aa76e52ff62e?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=900&q=80',
+        ],
+        'pulls-cardigans': [
+            'https://images.unsplash.com/photo-1434389677669-e08b4cac3105?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1576566588028-4147f3842f27?auto=format&fit=crop&w=900&q=80',
+        ],
+        jeans: [
+            'https://images.unsplash.com/photo-1542272604-787c3835535d?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1541099649105-f69ad21f3246?auto=format&fit=crop&w=900&q=80',
+        ],
+        pantalons: [
+            'https://images.unsplash.com/photo-1624378439575-d8705ad7ae80?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1473966968600-fa801b869a1a?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1594633312681-425c7b97ccd1?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1506629082955-511b1aa562c8?auto=format&fit=crop&w=900&q=80',
+        ],
+        shorts: [
+            'https://images.unsplash.com/photo-1591195853828-11db59a44f6b?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1565084888279-aff607ecce8c?auto=format&fit=crop&w=900&q=80',
+        ],
+        casquettes: [
+            'https://images.unsplash.com/photo-1588850561407-ed78c282e89b?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1534215754734-18e55d13e346?auto=format&fit=crop&w=900&q=80',
+        ],
+        sacs: [
+            'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1622560480605-d83c853bc5c3?auto=format&fit=crop&w=900&q=80',
+        ],
+        sacoches: [
+            'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=900&q=80',
+            'https://images.unsplash.com/photo-1590874103328-eac38a683ce7?auto=format&fit=crop&w=900&q=80',
+        ],
+    };
+
+    const adjectivesFr = ['Essentiel', 'Studio', 'Atelier', 'Urbain', 'Minimal', 'Structuré', 'Brut', 'Signature'];
+    const adjectivesEn = ['Essential', 'Studio', 'Atelier', 'Urban', 'Minimal', 'Structured', 'Raw', 'Signature'];
+    const catLabels: Record<string, { fr: string; en: string }> = {
+        't-shirts': { fr: 'T-shirt', en: 'T-shirt' },
+        chemises: { fr: 'Chemise', en: 'Shirt' },
+        polos: { fr: 'Polo', en: 'Polo' },
+        'tops-debardeurs': { fr: 'Haut', en: 'Top' },
+        blouses: { fr: 'Blouse', en: 'Blouse' },
+        'sweats-hoodies': { fr: 'Hoodie', en: 'Hoodie' },
+        'pulls-cardigans': { fr: 'Pull', en: 'Knitwear' },
+        jeans: { fr: 'Jean', en: 'Jeans' },
+        pantalons: { fr: 'Pantalon', en: 'Trousers' },
+        shorts: { fr: 'Short', en: 'Shorts' },
+        'pantalon-jean': { fr: 'Jean Coupe Droite', en: 'Straight Jeans' },
+        'pantalon-droit': { fr: 'Pantalon Droit', en: 'Straight Trousers' },
+        'pantalon-slim': { fr: 'Pantalon Slim', en: 'Slim Trousers' },
+        'pantalon-skinny': { fr: 'Pantalon Skinny', en: 'Skinny Trousers' },
+        'pantalon-palazzo': { fr: 'Pantalon Palazzo', en: 'Palazzo Trousers' },
+        'pantalon-cargo': { fr: 'Pantalon Cargo', en: 'Cargo Pants' },
+        'pantalon-chino': { fr: 'Pantalon Chino', en: 'Chino Pants' },
+        'pantalon-cigarette': { fr: 'Pantalon Cigarette', en: 'Cigarette Trousers' },
+        'pantalon-tailleur': { fr: 'Pantalon Tailleur', en: 'Tailored Trousers' },
+        'pantalon-fluide': { fr: 'Pantalon Fluide', en: 'Fluid Trousers' },
+        casquettes: { fr: 'Casquette', en: 'Cap' },
+        sacs: { fr: 'Sac à Dos', en: 'Backpack' },
+        sacoches: { fr: 'Sacoche', en: 'Crossbody Bag' },
+    };
 
     const catKeys = Object.keys(categoryMap);
     const genders: Gender[] = [Gender.MEN, Gender.WOMEN, Gender.UNISEX];
@@ -177,16 +255,37 @@ async function main() {
         const discountPercent = isFirst ? 15 : onSale ? (i % 2 === 0 ? 20 : 15) : 0;
         const compareAtPrice = onSale ? Math.round(baseCents / (1 - discountPercent / 100)) : null;
 
+        const label = catLabels[catSlug] ?? { fr: 'Pièce', en: 'Piece' };
+        const adjFr = adjectivesFr[i % adjectivesFr.length];
+        const adjEn = adjectivesEn[i % adjectivesEn.length];
+        const imgPool = categoryImages[catSlug] ?? categoryImages.pantalons;
+        const imageUrl = imgPool[i % imgPool.length];
+
         const existing = await prisma.product.findUnique({ where: { sku } });
-        if (existing) continue;
+        if (existing) {
+            await prisma.product.update({
+                where: { id: existing.id },
+                data: {
+                    name: {
+                        fr: isFirst ? 'Haut Femme' : `${label.fr} ${adjFr}`,
+                        en: isFirst ? 'Women Top' : `${adjEn} ${label.en}`,
+                    },
+                },
+            });
+            await prisma.productImage.updateMany({
+                where: { productId: existing.id, isPrimary: true },
+                data: { url: imageUrl },
+            });
+            continue;
+        }
 
         await prisma.product.create({
             data: {
                 sku,
                 slug,
                 name: {
-                    fr: isFirst ? 'Haut Femme' : `Pièce Streetwear ${catSlug.replace('-', ' ')} #${i}`,
-                    en: isFirst ? 'Women Top' : `Streetwear Piece ${catSlug.replace('-', ' ')} #${i}`,
+                    fr: isFirst ? 'Haut Femme' : `${label.fr} ${adjFr}`,
+                    en: isFirst ? 'Women Top' : `${adjEn} ${label.en}`,
                 },
                 description: {
                     fr: isFirst
@@ -210,23 +309,32 @@ async function main() {
                 images: {
                     create: [
                         {
-                            url: sampleImages[i % sampleImages.length],
-                            alt: isFirst ? 'Haut Femme Supermade' : `Produit Supermade #${i}`,
+                            url: imageUrl,
+                            alt: isFirst ? 'Haut Femme Supermade' : `${label.fr} ${adjFr}`,
                             position: 0,
                             isPrimary: true,
                         },
                     ],
                 },
                 variants: {
-                    create: sizes.map((size) => ({
-                        sku: `${sku}-${size}`,
-                        colorName: 'Noir',
-                        colorHex: '#111111',
-                        size,
-                        fit: FitType.NORMAL,
-                        pattern: PatternType.UNI,
-                        stock: 12,
-                    })),
+                    create: [
+                        { name: 'Noir', hex: '#111111' },
+                        { name: 'Crème', hex: '#F4EFE6' },
+                        { name: 'Kaki', hex: '#4B5320' },
+                    ].flatMap((color) =>
+                        (catSlug === 'sacoches' || catSlug === 'casquettes' || catSlug === 'sacs'
+                            ? [SizeCode.UNIQUE]
+                            : sizes
+                        ).map((size) => ({
+                            sku: `${sku}-${color.name.slice(0, 2).toUpperCase()}-${size}`,
+                            colorName: color.name,
+                            colorHex: color.hex,
+                            size,
+                            fit: FitType.NORMAL,
+                            pattern: PatternType.UNI,
+                            stock: 12,
+                        })),
+                    ),
                 },
             },
         });
@@ -265,10 +373,10 @@ async function main() {
     if ((await prisma.heroSlide.count()) === 0) {
         await prisma.heroSlide.createMany({
             data: [
-                { imageUrl: sampleImages[0], title: 'Collection Automne', subtitle: 'Essentiels urbains', ctaLabel: 'Découvrir', ctaUrl: '/nouveau', position: 0 },
-                { imageUrl: sampleImages[1], title: 'Hoodies Oversize', subtitle: 'Coton lourd 460g', ctaLabel: 'Voir', ctaUrl: '/vetements?type=sweats-hoodies', position: 1 },
-                { imageUrl: sampleImages[2], title: 'Cargo & Denim', subtitle: 'Coupes architecturales', ctaLabel: 'Explorer', ctaUrl: '/vetements?type=pantalons', position: 2 },
-                { imageUrl: sampleImages[4], title: 'Accessoires', subtitle: 'La touche finale', ctaLabel: 'Voir tout', ctaUrl: '/accessoires', position: 3 },
+                { imageUrl: categoryImages['tops-debardeurs'][0], title: 'Collection Automne', subtitle: 'Essentiels urbains', ctaLabel: 'Découvrir', ctaUrl: '/nouveau', position: 0 },
+                { imageUrl: categoryImages['sweats-hoodies'][0], title: 'Hoodies Oversize', subtitle: 'Coton lourd 460g', ctaLabel: 'Voir', ctaUrl: '/vetements?type=sweats-hoodies', position: 1 },
+                { imageUrl: categoryImages.pantalons[0], title: 'Cargo & Denim', subtitle: 'Coupes architecturales', ctaLabel: 'Explorer', ctaUrl: '/vetements?type=pantalons', position: 2 },
+                { imageUrl: categoryImages.casquettes[0], title: 'Accessoires', subtitle: 'La touche finale', ctaLabel: 'Voir tout', ctaUrl: '/accessoires', position: 3 },
             ],
         });
     }

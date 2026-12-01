@@ -1,28 +1,37 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ProductCard } from '@/components/store/ProductCard';
 import { StoreLayout } from '@/components/store/StoreLayout';
-import productsData from '@/data/products.json';
+import { useStore } from '@/contexts/StoreContext';
+import { apiFetch, mapApiProductToUi } from '@/lib/api';
 import type { Product } from '@/types/store';
 
-const allProducts = productsData as Product[];
-
 export default function SearchPage() {
+    const { language } = useStore();
     const initialQuery =
         typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('q') ?? '' : '';
     const [query, setQuery] = useState(initialQuery);
+    const [results, setResults] = useState<Product[]>([]);
+    const [loading, setLoading] = useState(false);
 
-    const results = useMemo(() => {
-        const q = query.trim().toLowerCase();
-        if (!q) return allProducts;
-        return allProducts.filter(
-            (p) =>
-                p.name.toLowerCase().includes(q) ||
-                p.ref.toLowerCase().includes(q) ||
-                p.type.toLowerCase().includes(q) ||
-                (p.subType && p.subType.toLowerCase().includes(q)) ||
-                p.description.toLowerCase().includes(q),
-        );
-    }, [query]);
+    useEffect(() => {
+        let active = true;
+        setLoading(true);
+        const qs = query.trim() ? `?q=${encodeURIComponent(query.trim())}&limit=24` : '?limit=24';
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        apiFetch<any>(`/products${qs}`)
+            .then((res) => {
+                if (active) setResults((res.items || []).map((p: unknown) => mapApiProductToUi(p, language)));
+            })
+            .catch(() => {
+                if (active) setResults([]);
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [query, language]);
 
     return (
         <StoreLayout title="Recherche">
@@ -40,7 +49,7 @@ export default function SearchPage() {
                 </div>
 
                 <p className="mt-4 font-sans text-xs text-[var(--sm-muted-fg)]">
-                    {results.length} résultat{results.length > 1 ? 's' : ''}
+                    {loading ? 'Recherche…' : `${results.length} résultat${results.length > 1 ? 's' : ''}`}
                 </p>
 
                 <div className="mt-6 grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">

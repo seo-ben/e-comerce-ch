@@ -12,15 +12,16 @@ import {
     ShoppingCart,
     Truck,
 } from 'lucide-react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { SizeGuideModal } from '@/components/store/SizeGuideModal';
 import { StoreLayout } from '@/components/store/StoreLayout';
 import { useStore } from '@/contexts/StoreContext';
-import productsData from '@/data/products.json';
+import { apiFetch, mapApiProductToUi } from '@/lib/api';
 import {
     CutType,
     PatternType,
     Product,
+    ProductColor,
     STORE_CONFIG,
     formatPrice,
     getDiscountedPrice,
@@ -30,31 +31,95 @@ interface ProductPageProps {
     slug: string;
 }
 
-const allProducts = productsData as Product[];
 const ALL_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
 const ALL_CUTS: CutType[] = ['Normal', 'Oversize', 'Lin'];
 const ALL_PATTERNS: PatternType[] = ['Uni', 'Rayé', 'Imprimé'];
 
 export default function ProductPage({ slug }: ProductPageProps) {
-    const product =
-        allProducts.find((p) => p.slug === slug || p.ref.toLowerCase() === slug.toLowerCase()) ?? allProducts[0];
+    const { addToCart, toggleFavorite, isFavorite, activePromo, applyPromoCode, removePromoCode, language, t } =
+        useStore();
 
-    const { addToCart, toggleFavorite, isFavorite, activePromo, applyPromoCode, removePromoCode, t } = useStore();
-
+    const [product, setProduct] = useState<Product | null>(null);
+    const [loading, setLoading] = useState(true);
     const [activeImageIdx, setActiveImageIdx] = useState(0);
-    const [selectedColor, setSelectedColor] = useState(product.colors[0]);
-    const [selectedSize, setSelectedSize] = useState(product.sizes.includes('M') ? 'M' : product.sizes[0]);
-    const [selectedCut, setSelectedCut] = useState<CutType>(product.cuts[0] ?? 'Normal');
-    const [selectedPattern, setSelectedPattern] = useState<PatternType>(product.patterns[0] ?? 'Uni');
+    const [selectedColor, setSelectedColor] = useState<ProductColor>({ name: 'Noir', hex: '#111111' });
+    const [selectedSize, setSelectedSize] = useState<string>('M');
+    const [selectedCut, setSelectedCut] = useState<CutType>('Normal');
+    const [selectedPattern, setSelectedPattern] = useState<PatternType>('Uni');
     const [quantity, setQuantity] = useState(1);
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
     const [promoInput, setPromoInput] = useState('');
     const [promoFeedback, setPromoFeedback] = useState<{ ok: boolean; message: string } | null>(null);
 
-    const favored = isFavorite(product.id);
+    useEffect(() => {
+        let active = true;
+        setLoading(true);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        apiFetch<any>(`/products/${encodeURIComponent(slug)}`)
+            .then((res) => {
+                if (!active) return;
+                const mapped = mapApiProductToUi(res, language);
+                setProduct(mapped);
+                setSelectedColor(mapped.colors[0] ?? { name: 'Noir', hex: '#111111' });
+                setSelectedSize(mapped.sizes.includes('M') ? 'M' : mapped.sizes[0] ?? 'M');
+                setSelectedCut(mapped.cuts[0] ?? 'Normal');
+                setSelectedPattern(mapped.patterns[0] ?? 'Uni');
+            })
+            .catch(() => {
+                if (active) setProduct(null);
+            })
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [slug, language]);
 
-    // Single source of truth for pricing & discounts
+    const activeVariant = useMemo(() => {
+        if (!product) return null;
+        return (
+            product.variants.find(
+                (v) =>
+                    (v.size === selectedSize || (selectedSize === 'Unique' && v.size === 'UNIQUE')) &&
+                    v.colorName === selectedColor.name,
+            ) ??
+            product.variants.find((v) => v.size === selectedSize || (selectedSize === 'Unique' && v.size === 'UNIQUE')) ??
+            product.variants[0] ??
+            null
+        );
+    }, [product, selectedSize, selectedColor.name]);
+
+    if (loading) {
+        return (
+            <StoreLayout title="Chargement…">
+                <div className="mx-auto max-w-6xl px-4 py-20 text-center font-sans text-sm text-[var(--sm-muted-fg)]">
+                    Chargement de la fiche produit…
+                </div>
+            </StoreLayout>
+        );
+    }
+
+    if (!product) {
+        return (
+            <StoreLayout title="Produit introuvable">
+                <div className="mx-auto max-w-6xl px-4 py-20 text-center font-sans">
+                    <h1 className="text-2xl font-serif font-bold">Produit introuvable</h1>
+                    <Link
+                        href="/vetements"
+                        className="mt-4 inline-block rounded-lg bg-[#E58A00] px-5 py-2 text-sm font-semibold text-white"
+                    >
+                        Retour au catalogue
+                    </Link>
+                </div>
+            </StoreLayout>
+        );
+    }
+
+    const favored = isFavorite(product.id);
+    const variantStock = activeVariant ? Math.max(0, activeVariant.stock - activeVariant.reservedStock) : product.stock;
+
     const unitPrice = product.price;
     const discountPercent = product.discountPercent;
     const discountedUnit = getDiscountedPrice(unitPrice, discountPercent);
@@ -63,34 +128,31 @@ export default function ProductPage({ slug }: ProductPageProps) {
 
     let promoDiscountAmount = 0;
     if (activePromo) {
-        if (activePromo.type === 'percent') {
+        if (activePromo.type === 'PERCENT') {
             promoDiscountAmount = Math.round(subtotalAfterProductDiscount * (activePromo.value / 100) * 100) / 100;
-        } else {
-            promoDiscountAmount = Math.min(subtotalAfterProductDiscount, activePromo.value);
+        } else if (activePromo.type === 'FIXED') {
+            promoDiscountAmount = Math.min(subtotalAfterProductDiscount, activePromo.value / 100);
         }
     }
 
     const totalPrice = Math.max(0, Math.round((subtotalAfterProductDiscount - promoDiscountAmount) * 100) / 100);
     const shippingFee = totalPrice >= STORE_CONFIG.freeShippingThreshold ? 0 : STORE_CONFIG.shippingCost;
 
-    const handlePromoSubmit = (e: FormEvent) => {
+    const handlePromoSubmit = async (e: FormEvent) => {
         e.preventDefault();
-        const res = applyPromoCode(promoInput);
+        const res = await applyPromoCode(promoInput);
         setPromoFeedback(res);
     };
 
-    const handleAddToCart = () => {
-        addToCart(product, {
-            color: selectedColor,
-            size: selectedSize,
-            cut: selectedCut,
-            pattern: selectedPattern,
+    const handleAddToCart = async () => {
+        await addToCart(product, {
+            variantId: activeVariant?.id,
             quantity,
         });
     };
 
-    const handleBuyNow = () => {
-        handleAddToCart();
+    const handleBuyNow = async () => {
+        await handleAddToCart();
         router.visit('/panier');
     };
 
@@ -98,7 +160,7 @@ export default function ProductPage({ slug }: ProductPageProps) {
         <StoreLayout title={`${product.name} (${product.ref})`} description={product.description}>
             <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 font-sans">
                 <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-                    {/* LEFT COLUMN: Gallery + Specs */}
+                    {/* LEFT COLUMN */}
                     <div className="lg:col-span-6 space-y-6">
                         <div className="relative overflow-hidden rounded-xl bg-[var(--sm-surface)] aspect-[4/4.4]">
                             <img
@@ -113,7 +175,6 @@ export default function ProductPage({ slug }: ProductPageProps) {
                             )}
                         </div>
 
-                        {/* Thumbnails */}
                         <div className="flex items-center gap-3 overflow-x-auto pb-1">
                             {product.images.map((img, idx) => (
                                 <button
@@ -132,14 +193,13 @@ export default function ProductPage({ slug }: ProductPageProps) {
                             ))}
                         </div>
 
-                        {/* Product title, ref, stock, price */}
                         <div className="space-y-2 pt-2">
                             <h1 className="text-2xl sm:text-3xl font-bold text-[var(--sm-fg)]">{product.name}</h1>
                             <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--sm-muted-fg)]">
                                 <span>Réf. : {product.ref}</span>
                                 <span className="inline-flex items-center gap-1.5 font-medium text-[#0B6B0B]">
                                     <span className="h-2 w-2 rounded-full bg-[#0B6B0B]" aria-hidden="true" />
-                                    {t('product.inStock')} ({product.stock} {t('product.availableItems')})
+                                    {t('product.inStock')} ({variantStock} {t('product.availableItems')})
                                 </span>
                             </div>
 
@@ -157,7 +217,6 @@ export default function ProductPage({ slug }: ProductPageProps) {
                             </p>
                         </div>
 
-                        {/* Specs with icons */}
                         <ul className="space-y-2.5 pt-2 text-xs sm:text-sm">
                             <li className="flex items-center gap-2.5">
                                 <Shirt className="h-4 w-4 text-[var(--sm-fg)]" aria-hidden="true" />
@@ -189,7 +248,6 @@ export default function ProductPage({ slug }: ProductPageProps) {
                             </li>
                         </ul>
 
-                        {/* Expandable "Voir plus de détails" */}
                         <div className="border-t border-[var(--sm-border)] pt-3">
                             <button
                                 type="button"
@@ -214,12 +272,12 @@ export default function ProductPage({ slug }: ProductPageProps) {
                         </div>
                     </div>
 
-                    {/* RIGHT COLUMN: Selectors, Promo, Summary, CTAs */}
+                    {/* RIGHT COLUMN */}
                     <div className="lg:col-span-6 space-y-6">
-                        {/* Couleurs */}
                         <div>
                             <span className="block text-sm font-semibold text-[var(--sm-fg)]">
-                                Couleurs : <span className="font-normal text-[var(--sm-muted-fg)]">{selectedColor.name}</span>
+                                Couleurs :{' '}
+                                <span className="font-normal text-[var(--sm-muted-fg)]">{selectedColor.name}</span>
                             </span>
                             <div className="mt-2.5 flex items-center gap-3">
                                 {product.colors.map((c) => {
@@ -243,7 +301,6 @@ export default function ProductPage({ slug }: ProductPageProps) {
                             </div>
                         </div>
 
-                        {/* Taille + Guide des tailles */}
                         <div>
                             <div className="flex items-center justify-between">
                                 <span className="text-sm font-semibold text-[var(--sm-fg)]">Taille</span>
@@ -282,66 +339,56 @@ export default function ProductPage({ slug }: ProductPageProps) {
                             </div>
                         </div>
 
-                        {/* Coupe */}
                         <div>
                             <div className="flex items-center gap-1.5">
                                 <span className="text-sm font-semibold text-[var(--sm-fg)]">Coupe</span>
                                 <span
                                     title="Normal : coupe standard · Oversize : volume ample streetwear · Lin : tombé fluide léger"
                                     className="text-[var(--sm-muted-fg)] cursor-help"
-                                    aria-label="Information sur les coupes"
                                 >
                                     <Info className="h-3.5 w-3.5" aria-hidden="true" />
                                 </span>
                             </div>
                             <div className="mt-2 flex flex-wrap gap-2">
-                                {ALL_CUTS.map((cut) => {
-                                    const active = selectedCut === cut;
-                                    return (
-                                        <button
-                                            key={cut}
-                                            type="button"
-                                            onClick={() => setSelectedCut(cut)}
-                                            aria-pressed={active}
-                                            className={`rounded-md border px-4 py-1 text-xs font-medium transition cursor-pointer ${
-                                                active
-                                                    ? 'border-[#E58A00] text-[#E58A00] bg-[#E58A00]/10'
-                                                    : 'border-[var(--sm-border)] text-[var(--sm-muted-fg)] hover:border-[var(--sm-fg)] hover:text-[var(--sm-fg)]'
-                                            }`}
-                                        >
-                                            {cut}
-                                        </button>
-                                    );
-                                })}
+                                {ALL_CUTS.map((cut) => (
+                                    <button
+                                        key={cut}
+                                        type="button"
+                                        onClick={() => setSelectedCut(cut)}
+                                        aria-pressed={selectedCut === cut}
+                                        className={`rounded-md border px-4 py-1 text-xs font-medium transition cursor-pointer ${
+                                            selectedCut === cut
+                                                ? 'border-[#E58A00] text-[#E58A00] bg-[#E58A00]/10'
+                                                : 'border-[var(--sm-border)] text-[var(--sm-muted-fg)] hover:border-[var(--sm-fg)]'
+                                        }`}
+                                    >
+                                        {cut}
+                                    </button>
+                                ))}
                             </div>
                         </div>
 
-                        {/* Motif */}
                         <div>
                             <span className="block text-sm font-semibold text-[var(--sm-fg)]">Motif</span>
                             <div className="mt-2 flex flex-wrap gap-2">
-                                {ALL_PATTERNS.map((pat) => {
-                                    const active = selectedPattern === pat;
-                                    return (
-                                        <button
-                                            key={pat}
-                                            type="button"
-                                            onClick={() => setSelectedPattern(pat)}
-                                            aria-pressed={active}
-                                            className={`rounded-md border px-4 py-1 text-xs font-medium transition cursor-pointer ${
-                                                active
-                                                    ? 'border-[#E58A00] text-[#E58A00] bg-[#E58A00]/10'
-                                                    : 'border-[var(--sm-border)] text-[var(--sm-muted-fg)] hover:border-[var(--sm-fg)] hover:text-[var(--sm-fg)]'
-                                            }`}
-                                        >
-                                            {pat}
-                                        </button>
-                                    );
-                                })}
+                                {ALL_PATTERNS.map((pat) => (
+                                    <button
+                                        key={pat}
+                                        type="button"
+                                        onClick={() => setSelectedPattern(pat)}
+                                        aria-pressed={selectedPattern === pat}
+                                        className={`rounded-md border px-4 py-1 text-xs font-medium transition cursor-pointer ${
+                                            selectedPattern === pat
+                                                ? 'border-[#E58A00] text-[#E58A00] bg-[#E58A00]/10'
+                                                : 'border-[var(--sm-border)] text-[var(--sm-muted-fg)] hover:border-[var(--sm-fg)]'
+                                        }`}
+                                    >
+                                        {pat}
+                                    </button>
+                                ))}
                             </div>
                         </div>
 
-                        {/* Quantité */}
                         <div>
                             <label htmlFor="product-qty" className="block text-sm font-semibold text-[var(--sm-fg)]">
                                 Quantité
@@ -359,16 +406,18 @@ export default function ProductPage({ slug }: ProductPageProps) {
                                     id="product-qty"
                                     type="number"
                                     min={1}
-                                    max={product.stock}
+                                    max={Math.max(1, variantStock)}
                                     value={quantity}
                                     onChange={(e) =>
-                                        setQuantity(Math.min(product.stock, Math.max(1, Number(e.target.value) || 1)))
+                                        setQuantity(
+                                            Math.min(Math.max(1, variantStock), Math.max(1, Number(e.target.value) || 1)),
+                                        )
                                     }
                                     className="w-12 bg-transparent py-1 text-center text-sm font-medium focus:outline-none"
                                 />
                                 <button
                                     type="button"
-                                    onClick={() => setQuantity((q) => Math.min(product.stock, q + 1))}
+                                    onClick={() => setQuantity((q) => Math.min(Math.max(1, variantStock), q + 1))}
                                     aria-label="Augmenter la quantité"
                                     className="px-3 py-1 text-sm font-semibold hover:bg-[var(--sm-surface)] cursor-pointer"
                                 >
@@ -377,7 +426,6 @@ export default function ProductPage({ slug }: ProductPageProps) {
                             </div>
                         </div>
 
-                        {/* Bloc Code Promo (fond beige) */}
                         <div className="rounded-xl bg-[var(--sm-beige)] p-4">
                             <p className="text-xs font-semibold text-[#E58A00]">{t('product.promoQuestion')}</p>
                             <form onSubmit={handlePromoSubmit} className="mt-2 flex gap-2">
@@ -385,7 +433,7 @@ export default function ProductPage({ slug }: ProductPageProps) {
                                     type="text"
                                     value={promoInput}
                                     onChange={(e) => setPromoInput(e.target.value)}
-                                    placeholder="Saisissez votre promo (ex: SUPER10)"
+                                    placeholder="Code promo (ex: PROMO10)"
                                     aria-label="Code promo"
                                     className="flex-1 rounded-md border border-neutral-300 bg-white px-3 py-2 text-xs text-black placeholder:text-neutral-400 focus:border-[#E58A00] focus:outline-none"
                                 />
@@ -397,39 +445,28 @@ export default function ProductPage({ slug }: ProductPageProps) {
                                 </button>
                             </form>
                             {promoFeedback && (
-                                <p
-                                    className={`mt-2 text-xs font-medium ${
-                                        promoFeedback.ok ? 'text-[#0B6B0B]' : 'text-red-600'
-                                    }`}
-                                >
+                                <p className={`mt-2 text-xs font-medium ${promoFeedback.ok ? 'text-[#0B6B0B]' : 'text-red-600'}`}>
                                     {promoFeedback.message}
                                 </p>
                             )}
                             {activePromo && (
                                 <div className="mt-2 flex items-center justify-between text-xs text-[#0B6B0B]">
                                     <span>
-                                        Code actif : <strong>{activePromo.code}</strong> ({activePromo.label})
+                                        Code actif : <strong>{activePromo.code}</strong>
                                     </span>
-                                    <button
-                                        type="button"
-                                        onClick={removePromoCode}
-                                        className="underline hover:opacity-80 cursor-pointer"
-                                    >
+                                    <button type="button" onClick={removePromoCode} className="underline cursor-pointer">
                                         Retirer
                                     </button>
                                 </div>
                             )}
                         </div>
 
-                        {/* Récapitulatif dynamique */}
                         <div className="space-y-2.5 border-t border-[var(--sm-border)] pt-4 text-sm">
                             <h2 className="text-base font-semibold text-[var(--sm-fg)]">{t('product.summary')}</h2>
-
                             <div className="flex justify-between text-[var(--sm-muted-fg)]">
                                 <span>{t('product.unitPrice')}</span>
                                 <span>{formatPrice(unitPrice)}</span>
                             </div>
-
                             {discountPercent > 0 && (
                                 <div className="flex justify-between text-[var(--sm-muted-fg)]">
                                     <span>
@@ -440,32 +477,26 @@ export default function ProductPage({ slug }: ProductPageProps) {
                                     </span>
                                 </div>
                             )}
-
                             <div className="flex justify-between font-semibold text-[var(--sm-fg)]">
                                 <span>
                                     {t('product.subtotal')} ({quantity} article{quantity > 1 ? 's' : ''})
                                 </span>
                                 <span>{formatPrice(subtotalAfterProductDiscount)}</span>
                             </div>
-
                             {activePromo && promoDiscountAmount > 0 && (
                                 <div className="flex justify-between text-[var(--sm-muted-fg)]">
                                     <span>
                                         {t('product.promoCode')} ({activePromo.code})
                                     </span>
-                                    <span className="font-medium text-[#0B6B0B]">
-                                        - {formatPrice(promoDiscountAmount)}
-                                    </span>
+                                    <span className="font-medium text-[#0B6B0B]">- {formatPrice(promoDiscountAmount)}</span>
                                 </div>
                             )}
-
                             <div className="flex justify-between border-t border-[var(--sm-border)] pt-2.5 text-base font-bold text-[var(--sm-fg)]">
                                 <span>{t('product.totalPrice')}</span>
                                 <span>{formatPrice(totalPrice)}</span>
                             </div>
                         </div>
 
-                        {/* Bandeau livraison réaliste */}
                         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--sm-surface)] px-4 py-3 text-xs text-[var(--sm-fg)]">
                             <span className="inline-flex items-center gap-2">
                                 <Truck className="h-4 w-4" aria-hidden="true" />
@@ -473,15 +504,10 @@ export default function ProductPage({ slug }: ProductPageProps) {
                             </span>
                             <span className="font-medium">
                                 Frais de livraison :{' '}
-                                {shippingFee === 0 ? (
-                                    <span className="text-[#0B6B0B]">Offerts</span>
-                                ) : (
-                                    formatPrice(shippingFee)
-                                )}
+                                {shippingFee === 0 ? <span className="text-[#0B6B0B]">Offerts</span> : formatPrice(shippingFee)}
                             </span>
                         </div>
 
-                        {/* Liens orange */}
                         <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-medium text-[#E58A00]">
                             <Link href="/retours" className="inline-flex items-center gap-1.5 hover:underline">
                                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -492,15 +518,11 @@ export default function ProductPage({ slug }: ProductPageProps) {
                                 onClick={() => toggleFavorite(product.id)}
                                 className="inline-flex items-center gap-1.5 hover:underline cursor-pointer"
                             >
-                                <Heart
-                                    className={`h-3.5 w-3.5 ${favored ? 'fill-[#E58A00]' : ''}`}
-                                    aria-hidden="true"
-                                />
+                                <Heart className={`h-3.5 w-3.5 ${favored ? 'fill-[#E58A00]' : ''}`} aria-hidden="true" />
                                 <span>{favored ? t('product.inFavorites') : t('product.addToFavorites')}</span>
                             </button>
                         </div>
 
-                        {/* 3 Boutons d'action */}
                         <div className="space-y-3 pt-1">
                             <button
                                 type="button"

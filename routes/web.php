@@ -51,6 +51,10 @@ Route::get('/compte', function () {
     return Inertia::render('AccountPage');
 })->name('account');
 
+Route::get('/admin', function () {
+    return Inertia::render('AdminPage');
+})->name('admin');
+
 $infoRoutes = [
     'suivi-commande',
     'contact',

@@ -1,7 +1,8 @@
 import { Link } from '@inertiajs/react';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { StoreLayout } from '@/components/store/StoreLayout';
-import { STORE_CONFIG } from '@/types/store';
+import { ApiError, apiFetch } from '@/lib/api';
+import { STORE_CONFIG, formatCents } from '@/types/store';
 
 export type InfoPageSlug =
     | 'suivi-commande'
@@ -27,7 +28,7 @@ const INFO_CONTENT: Record<
         title: 'SUIVI DE COMMANDE',
         subtitle: 'Suivez l’acheminement de votre colis Supermade en temps réel.',
         body: [
-            'Saisissez votre numéro de commande (ex : SM-2026-4812) pour consulter l’état de préparation et d’expédition.',
+            'Saisissez votre numéro de commande et votre e-mail pour consulter l’état réel de votre commande.',
         ],
         highlights: [
             `Délai d’expédition moyen : ${STORE_CONFIG.estimatedDelivery}`,
@@ -37,9 +38,7 @@ const INFO_CONTENT: Record<
     contact: {
         title: 'NOUS CONTACTER',
         subtitle: 'Notre équipe studio répond sous 24 h ouvrées.',
-        body: [
-            'Pour toute question sur une taille, une coupe ou une commande, écrivez-nous à studio@supermade.store ou via WhatsApp.',
-        ],
+        body: ['Envoyez-nous un message directement via ce formulaire.'],
     },
     faq: {
         title: 'QUESTIONS FRÉQUENTES',
@@ -82,7 +81,7 @@ const INFO_CONTENT: Record<
         title: 'CLUB DES MEMBRES',
         subtitle: 'Accès anticipé aux drops et avantages exclusifs.',
         body: [
-            'Rejoignez le Club Supermade pour bénéficier de -15 % sur votre première commande, d’un accès 24 h avant chaque capsule et de la livraison prioritaire.',
+            'Cumulez 1 point par euro dépensé et accédez aux paliers Standard, Silver et Gold.',
         ],
     },
     'carte-cadeau': {
@@ -96,20 +95,50 @@ const INFO_CONTENT: Record<
         title: 'TOMBOLA STREETWEAR',
         subtitle: 'Tentez de remporter des pièces exclusives chaque mois.',
         body: [
-            'Chaque commande validée génère automatiquement un ticket de participation pour notre tirage mensuel (capsules limitées et bons d’achat de 150 €).',
+            'Chaque commande validée génère automatiquement un ticket de participation pour la campagne active.',
         ],
     },
 };
 
 export default function InfoPage({ pageKey }: InfoPageProps) {
     const content = INFO_CONTENT[pageKey] ?? INFO_CONTENT.faq;
-    const [orderRef, setOrderRef] = useState('');
-    const [trackingStatus, setTrackingStatus] = useState<string | null>(null);
 
-    const handleTrack = (e: FormEvent) => {
+    const [orderRef, setOrderRef] = useState('');
+    const [trackEmail, setTrackEmail] = useState('');
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const [trackResult, setTrackResult] = useState<any | null>(null);
+    const [trackError, setTrackError] = useState<string | null>(null);
+
+    const [contactForm, setContactForm] = useState({ name: '', email: '', subject: '', message: '' });
+    const [contactSent, setContactSent] = useState(false);
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const [tombola, setTombola] = useState<any | null>(null);
+
+    useEffect(() => {
+        if (pageKey === 'tombola') {
+            apiFetch('/tombola/current').then(setTombola).catch(() => {});
+        }
+    }, [pageKey]);
+
+    const handleTrack = async (e: FormEvent) => {
         e.preventDefault();
-        if (!orderRef.trim()) return;
-        setTrackingStatus(`Commande ${orderRef.trim().toUpperCase()} : En cours d'acheminement — livraison prévue sous 2 à 4 jours ouvrés.`);
+        setTrackError(null);
+        setTrackResult(null);
+        try {
+            const res = await apiFetch(
+                `/orders/track?number=${encodeURIComponent(orderRef.trim())}&email=${encodeURIComponent(trackEmail.trim())}`,
+            );
+            setTrackResult(res);
+        } catch (err) {
+            setTrackError(err instanceof ApiError ? err.message : 'Commande introuvable.');
+        }
+    };
+
+    const handleContact = async (e: FormEvent) => {
+        e.preventDefault();
+        await apiFetch('/contact', { method: 'POST', body: JSON.stringify(contactForm) });
+        setContactSent(true);
     };
 
     return (
@@ -134,28 +163,107 @@ export default function InfoPage({ pageKey }: InfoPageProps) {
                 </div>
 
                 {pageKey === 'suivi-commande' && (
-                    <form onSubmit={handleTrack} className="mt-6 flex max-w-md gap-2 font-sans">
-                        <input
-                            type="text"
-                            value={orderRef}
-                            onChange={(e) => setOrderRef(e.target.value)}
-                            placeholder="Numéro de commande (ex : SM-2026-4812)"
-                            aria-label="Numéro de commande"
-                            className="flex-1 rounded-lg border border-[var(--sm-border)] bg-[var(--sm-bg)] px-4 py-2 text-sm focus:border-[#E58A00] focus:outline-none"
-                        />
-                        <button
-                            type="submit"
-                            className="rounded-lg bg-[#E58A00] px-5 py-2 text-sm font-semibold text-white hover:bg-[#cc7a00] cursor-pointer"
-                        >
-                            Suivre
-                        </button>
-                    </form>
+                    <div className="mt-6 space-y-4 font-sans">
+                        <form onSubmit={handleTrack} className="grid max-w-xl grid-cols-1 gap-2 sm:grid-cols-3">
+                            <input
+                                type="text"
+                                required
+                                value={orderRef}
+                                onChange={(e) => setOrderRef(e.target.value)}
+                                placeholder="N° commande (SM-...)"
+                                className="rounded-lg border border-[var(--sm-border)] bg-[var(--sm-bg)] px-3 py-2 text-sm"
+                            />
+                            <input
+                                type="email"
+                                required
+                                value={trackEmail}
+                                onChange={(e) => setTrackEmail(e.target.value)}
+                                placeholder="E-mail"
+                                className="rounded-lg border border-[var(--sm-border)] bg-[var(--sm-bg)] px-3 py-2 text-sm"
+                            />
+                            <button
+                                type="submit"
+                                className="rounded-lg bg-[#E58A00] px-5 py-2 text-sm font-semibold text-white hover:bg-[#cc7a00] cursor-pointer"
+                            >
+                                Suivre
+                            </button>
+                        </form>
+                        {trackError && <p className="text-sm text-red-600">{trackError}</p>}
+                        {trackResult && (
+                            <div className="rounded-xl border border-[var(--sm-border)] bg-[var(--sm-surface)] p-4 text-sm">
+                                <p>
+                                    Commande <strong>{trackResult.number}</strong> · Statut :{' '}
+                                    <strong className="text-[#0B6B0B]">{trackResult.status}</strong> · Total :{' '}
+                                    <strong>{formatCents(trackResult.total)}</strong>
+                                </p>
+                                {trackResult.trackingNumber && (
+                                    <p className="mt-1 text-xs text-[var(--sm-muted-fg)]">
+                                        Suivi transporteur ({trackResult.carrier}) : {trackResult.trackingNumber}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+                    </div>
                 )}
 
-                {trackingStatus && (
-                    <p className="mt-4 rounded-xl bg-[var(--sm-surface)] p-4 font-sans text-sm text-[#0B6B0B] font-medium">
-                        {trackingStatus}
-                    </p>
+                {pageKey === 'contact' && (
+                    <div className="mt-6 max-w-xl font-sans">
+                        {contactSent ? (
+                            <p className="rounded-xl bg-[var(--sm-surface)] p-4 text-sm text-[#0B6B0B] font-medium">
+                                Message envoyé avec succès. Notre équipe vous répondra rapidement.
+                            </p>
+                        ) : (
+                            <form onSubmit={handleContact} className="space-y-3">
+                                <input
+                                    type="text"
+                                    required
+                                    value={contactForm.name}
+                                    onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
+                                    placeholder="Nom *"
+                                    className="w-full rounded-lg border border-[var(--sm-border)] bg-[var(--sm-bg)] px-3 py-2 text-sm"
+                                />
+                                <input
+                                    type="email"
+                                    required
+                                    value={contactForm.email}
+                                    onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+                                    placeholder="E-mail *"
+                                    className="w-full rounded-lg border border-[var(--sm-border)] bg-[var(--sm-bg)] px-3 py-2 text-sm"
+                                />
+                                <input
+                                    type="text"
+                                    required
+                                    value={contactForm.subject}
+                                    onChange={(e) => setContactForm({ ...contactForm, subject: e.target.value })}
+                                    placeholder="Objet *"
+                                    className="w-full rounded-lg border border-[var(--sm-border)] bg-[var(--sm-bg)] px-3 py-2 text-sm"
+                                />
+                                <textarea
+                                    required
+                                    rows={4}
+                                    value={contactForm.message}
+                                    onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
+                                    placeholder="Votre message *"
+                                    className="w-full rounded-lg border border-[var(--sm-border)] bg-[var(--sm-bg)] px-3 py-2 text-sm"
+                                />
+                                <button
+                                    type="submit"
+                                    className="rounded-lg bg-[#E58A00] px-6 py-2.5 text-sm font-semibold text-white hover:bg-[#cc7a00] cursor-pointer"
+                                >
+                                    Envoyer
+                                </button>
+                            </form>
+                        )}
+                    </div>
+                )}
+
+                {pageKey === 'tombola' && tombola && (
+                    <div className="mt-6 rounded-xl border border-[var(--sm-border)] bg-[var(--sm-surface)] p-5 font-sans text-sm">
+                        <p className="font-bold text-base">{tombola.name}</p>
+                        <p className="mt-1 text-[var(--sm-muted-fg)]">
+                            Lots : {Array.isArray(tombola.prizes) ? tombola.prizes.join(' · ') : ''}
+                        </p>
+                    </div>
                 )}
 
                 <div className="mt-10">

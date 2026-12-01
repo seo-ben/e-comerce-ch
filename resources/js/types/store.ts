@@ -17,18 +17,33 @@ export interface ProductColor {
     hex: string;
 }
 
+export interface ProductVariant {
+    id: string;
+    sku: string;
+    colorName: string;
+    colorHex: string;
+    size: string;
+    fit: string;
+    pattern: string;
+    priceOverride: number | null;
+    stock: number;
+    reservedStock: number;
+}
+
 export interface Product {
     id: string;
     ref: string;
     slug: string;
     name: string;
     category: CatalogCategory;
+    categorySlug?: string;
     isNew?: boolean;
     isBestSeller?: boolean;
     gender: Gender;
     type: string;
     subType?: string;
-    price: number;
+    price: number; // in euros
+    priceCents: number;
     discountPercent: number;
     stock: number;
     colors: ProductColor[];
@@ -40,28 +55,55 @@ export interface Product {
     description: string;
     details: string[];
     images: string[];
+    variants: ProductVariant[];
 }
 
 export interface CartItem {
+    id: string;
+    variantId: string;
     productId: string;
     ref: string;
     slug: string;
     name: string;
     image: string;
-    unitPrice: number;
+    unitPrice: number; // in euros
     discountPercent: number;
     color: ProductColor;
     size: string;
-    cut: CutType;
-    pattern: PatternType;
+    cut: string;
+    pattern: string;
     quantity: number;
+}
+
+export interface CartPricing {
+    subtotalBeforeProductDiscount: number; // cents
+    productDiscountTotal: number;
+    subtotal: number;
+    promoDiscount: number;
+    firstOrderDiscount: number;
+    giftCardDiscount: number;
+    shippingCost: number;
+    total: number;
+}
+
+export interface UserProfile {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    phone?: string | null;
+    role: 'CUSTOMER' | 'ADMIN' | 'MANAGER';
+    locale: string;
+    theme: 'LIGHT' | 'DARK';
+    isFirstOrderDone: boolean;
+    memberTier: 'STANDARD' | 'SILVER' | 'GOLD';
+    loyaltyPoints: number;
 }
 
 export interface PromoCode {
     code: string;
-    type: 'percent' | 'fixed';
+    type: 'PERCENT' | 'FIXED' | 'FREE_SHIPPING';
     value: number;
-    label: string;
 }
 
 export const STORE_CONFIG = {
@@ -74,12 +116,6 @@ export const STORE_CONFIG = {
     returnDays: 14,
 } as const;
 
-export const PROMO_CODES: Record<string, PromoCode> = {
-    SUPER10: { code: 'SUPER10', type: 'percent', value: 10, label: '-10 %' },
-    WELCOME15: { code: 'WELCOME15', type: 'percent', value: 15, label: '-15 %' },
-    STREET20: { code: 'STREET20', type: 'fixed', value: 20, label: '-20 €' },
-};
-
 export function getDiscountedPrice(price: number, discountPercent: number): number {
     if (!discountPercent || discountPercent <= 0) return price;
     return Math.round(price * (1 - discountPercent / 100) * 100) / 100;
@@ -88,4 +124,8 @@ export function getDiscountedPrice(price: number, discountPercent: number): numb
 export function formatPrice(amount: number): string {
     const rounded = Math.round(amount * 100) / 100;
     return Number.isInteger(rounded) ? `${rounded} €` : `${rounded.toFixed(2).replace('.', ',')} €`;
+}
+
+export function formatCents(cents: number): string {
+    return formatPrice(cents / 100);
 }

@@ -1,23 +1,25 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { translations } from '@/data/i18n';
+import { ApiError, apiFetch, getAccessToken, mapApiProductToUi, setAccessToken } from '@/lib/api';
 import {
     CartItem,
-    CutType,
+    CartPricing,
     Language,
-    PatternType,
-    PROMO_CODES,
-    PromoCode,
     Product,
-    ProductColor,
-    STORE_CONFIG,
+    PromoCode,
     ThemeMode,
+    UserProfile,
+    formatPrice,
     getDiscountedPrice,
 } from '@/types/store';
 
 interface StoreContextValue {
+    user: UserProfile | null;
+    authLoading: boolean;
     cart: CartItem[];
+    cartPricing: CartPricing | null;
     cartCount: number;
-    favorites: string[];
+    favorites: Product[];
     favoritesCount: number;
     theme: ThemeMode;
     resolvedTheme: 'light' | 'dark';
@@ -25,52 +27,81 @@ interface StoreContextValue {
     isFirstOrder: boolean;
     activePromo: PromoCode | null;
     toastMessage: string | null;
-    addToCart: (
-        product: Product,
-        options?: {
-            color?: ProductColor;
-            size?: string;
-            cut?: CutType;
-            pattern?: PatternType;
-            quantity?: number;
-        },
-    ) => void;
-    removeFromCart: (index: number) => void;
-    updateCartQuantity: (index: number, quantity: number) => void;
-    clearCart: () => void;
-    toggleFavorite: (productId: string) => void;
+    login: (email: string, password: string) => Promise<UserProfile>;
+    register: (data: {
+        email: string;
+        password: string;
+        firstName: string;
+        lastName: string;
+        phone?: string;
+    }) => Promise<UserProfile>;
+    logout: () => Promise<void>;
+    refreshCart: () => Promise<void>;
+    refreshWishlist: () => Promise<void>;
+    refreshUser: () => Promise<void>;
+    addToCart: (product: Product, options?: { variantId?: string; quantity?: number }) => Promise<void>;
+    removeFromCart: (cartItemId: string) => Promise<void>;
+    updateCartQuantity: (cartItemId: string, quantity: number) => Promise<void>;
+    clearCart: () => Promise<void>;
+    toggleFavorite: (productId: string) => Promise<void>;
     isFavorite: (productId: string) => boolean;
     setTheme: (mode: ThemeMode) => void;
     toggleTheme: () => void;
     setLanguage: (lang: Language) => void;
     toggleLanguage: () => void;
-    applyPromoCode: (code: string) => { ok: boolean; message: string };
-    removePromoCode: () => void;
-    setIsFirstOrder: (val: boolean) => void;
+    applyPromoCode: (code: string) => Promise<{ ok: boolean; message: string }>;
+    removePromoCode: () => Promise<void>;
+    applyGiftCard: (code: string) => Promise<{ ok: boolean; message: string }>;
     t: (key: string) => string;
     showToast: (msg: string) => void;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
-function readStorage<T>(key: string, fallback: T): T {
-    if (typeof window === 'undefined') return fallback;
-    try {
-        const raw = localStorage.getItem(key);
-        return raw ? (JSON.parse(raw) as T) : fallback;
-    } catch {
-        return fallback;
-    }
-}
-
 function getSystemTheme(): 'light' | 'dark' {
     if (typeof window === 'undefined') return 'light';
     return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function mapCartItems(apiItems: any[], lang: Language): CartItem[] {
+    if (!Array.isArray(apiItems)) return [];
+    return apiItems.map((item) => {
+        const variant = item.variant || {};
+        const product = variant.product || {};
+        const nameObj = (product.name && typeof product.name === 'object' ? product.name : {}) as Record<string, string>;
+        const rawCents = variant.priceOverride ?? product.basePrice ?? 0;
+        const compareCents = product.compareAtPrice ?? null;
+        const unitCents = compareCents && compareCents > rawCents ? compareCents : rawCents;
+
+        return {
+            id: item.id,
+            variantId: item.variantId,
+            productId: product.id || '',
+            ref: product.sku || '',
+            slug: product.slug || '',
+            name: nameObj[lang === 'EN' ? 'en' : 'fr'] || nameObj.fr || product.slug || 'Article',
+            image:
+                product.images?.[0]?.url ||
+                'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=80',
+            unitPrice: unitCents / 100,
+            discountPercent: Number(product.discountPercent || 0),
+            color: { name: variant.colorName || 'Noir', hex: variant.colorHex || '#111111' },
+            size: variant.size === 'UNIQUE' ? 'Unique' : variant.size || 'M',
+            cut: variant.fit || 'Normal',
+            pattern: variant.pattern || 'Uni',
+            quantity: Number(item.quantity || 1),
+        };
+    });
+}
+
 export function StoreProvider({ children }: { children: React.ReactNode }) {
-    const [cart, setCart] = useState<CartItem[]>(() => readStorage<CartItem[]>('supermade-cart', []));
-    const [favorites, setFavorites] = useState<string[]>(() => readStorage<string[]>('supermade-favorites', []));
+    const [user, setUser] = useState<UserProfile | null>(null);
+    const [authLoading, setAuthLoading] = useState<boolean>(true);
+    const [cart, setCart] = useState<CartItem[]>([]);
+    const [cartPricing, setCartPricing] = useState<CartPricing | null>(null);
+    const [activePromo, setActivePromo] = useState<PromoCode | null>(null);
+    const [favorites, setFavorites] = useState<Product[]>([]);
     const [theme, setThemeState] = useState<ThemeMode>(() => {
         if (typeof window === 'undefined') return 'system';
         try {
@@ -84,18 +115,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const [language, setLanguageState] = useState<Language>(() => {
         if (typeof window === 'undefined') return 'FR';
         try {
-            const saved = localStorage.getItem('supermade-lang');
-            return saved === 'EN' ? 'EN' : 'FR';
+            return localStorage.getItem('supermade-lang') === 'EN' ? 'EN' : 'FR';
         } catch {
             return 'FR';
         }
     });
-    const [isFirstOrder, setIsFirstOrder] = useState<boolean>(() =>
-        readStorage<boolean>('supermade-first-order', true),
-    );
-    const [activePromo, setActivePromo] = useState<PromoCode | null>(() =>
-        readStorage<PromoCode | null>('supermade-promo', null),
-    );
     const [toastMessage, setToastMessage] = useState<string | null>(null);
 
     const showToast = useCallback((msg: string) => {
@@ -104,99 +128,94 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
     useEffect(() => {
         if (!toastMessage) return;
-        const timer = setTimeout(() => setToastMessage(null), 2800);
+        const timer = setTimeout(() => setToastMessage(null), 3000);
         return () => clearTimeout(timer);
     }, [toastMessage]);
 
-    useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const applyCartPayload = useCallback((res: any) => {
+        setCart(mapCartItems(res?.items || [], language));
+        setCartPricing(res?.pricing || null);
+        setActivePromo(res?.promoCode || null);
+    }, [language]);
+
+    const refreshCart = useCallback(async () => {
         try {
-            localStorage.setItem('supermade-cart', JSON.stringify(cart));
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const res = await apiFetch<any>('/cart');
+            applyCartPayload(res);
         } catch {
-            // ignore storage errors
+            // ignore network error when backend is offline
         }
-    }, [cart]);
+    }, [applyCartPayload]);
+
+    const refreshWishlist = useCallback(async () => {
+        if (!getAccessToken()) {
+            setFavorites([]);
+            return;
+        }
+        try {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const rows = await apiFetch<any[]>('/wishlist');
+            setFavorites(rows.map((r) => mapApiProductToUi(r.product, language)));
+        } catch {
+            setFavorites([]);
+        }
+    }, [language]);
+
+    const refreshUser = useCallback(async () => {
+        if (!getAccessToken()) {
+            setUser(null);
+            setAuthLoading(false);
+            return;
+        }
+        try {
+            const me = await apiFetch<UserProfile>('/auth/me');
+            setUser(me);
+        } catch {
+            setAccessToken(null);
+            setUser(null);
+        } finally {
+            setAuthLoading(false);
+        }
+    }, []);
 
     useEffect(() => {
-        try {
-            localStorage.setItem('supermade-favorites', JSON.stringify(favorites));
-        } catch {
-            // ignore
-        }
-    }, [favorites]);
+        void (async () => {
+            await refreshUser();
+            await refreshCart();
+            await refreshWishlist();
+        })();
+    }, [refreshUser, refreshCart, refreshWishlist]);
 
-    useEffect(() => {
-        try {
-            localStorage.setItem('supermade-first-order', JSON.stringify(isFirstOrder));
-        } catch {
-            // ignore
-        }
-    }, [isFirstOrder]);
-
-    useEffect(() => {
-        try {
-            if (activePromo) {
-                localStorage.setItem('supermade-promo', JSON.stringify(activePromo));
-            } else {
-                localStorage.removeItem('supermade-promo');
-            }
-        } catch {
-            // ignore
-        }
-    }, [activePromo]);
-
-    // Listen to system color-scheme changes & cross-tab storage sync
     useEffect(() => {
         const mq = window.matchMedia('(prefers-color-scheme: dark)');
         const onChange = () => setSystemTheme(mq.matches ? 'dark' : 'light');
         mq.addEventListener('change', onChange);
-
-        const onStorage = (e: StorageEvent) => {
-            if (e.key === 'supermade-theme') {
-                setThemeState(e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'system');
-            }
-        };
-        window.addEventListener('storage', onStorage);
-
-        return () => {
-            mq.removeEventListener('change', onChange);
-            window.removeEventListener('storage', onStorage);
-        };
+        return () => mq.removeEventListener('change', onChange);
     }, []);
 
     const resolvedTheme: 'light' | 'dark' = theme === 'system' ? systemTheme : theme;
 
-    // Apply theme to <meta name="color-scheme"> and <html>.dark
     useEffect(() => {
         const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
-        if (meta) {
-            meta.content = theme === 'system' ? 'light dark' : theme;
-        }
+        if (meta) meta.content = theme === 'system' ? 'light dark' : theme;
         document.documentElement.classList.toggle('dark', resolvedTheme === 'dark');
     }, [theme, resolvedTheme]);
 
-    const setTheme = useCallback(
-        (mode: ThemeMode) => {
-            setThemeState(mode);
-            try {
-                if (mode === 'system') {
-                    localStorage.removeItem('supermade-theme');
-                } else {
-                    localStorage.setItem('supermade-theme', mode);
-                }
-            } catch {
-                // ignore
-            }
-        },
-        [],
-    );
+    const setTheme = useCallback((mode: ThemeMode) => {
+        setThemeState(mode);
+        try {
+            if (mode === 'system') localStorage.removeItem('supermade-theme');
+            else localStorage.setItem('supermade-theme', mode);
+        } catch {
+            // ignore
+        }
+    }, []);
 
     const toggleTheme = useCallback(() => {
         const target: 'light' | 'dark' = resolvedTheme === 'dark' ? 'light' : 'dark';
-        if (target === systemTheme) {
-            setTheme('system');
-        } else {
-            setTheme(target);
-        }
+        setTheme(target === systemTheme ? 'system' : target);
     }, [resolvedTheme, systemTheme, setTheme]);
 
     const setLanguage = useCallback((lang: Language) => {
@@ -212,152 +231,207 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setLanguage(language === 'FR' ? 'EN' : 'FR');
     }, [language, setLanguage]);
 
-    const addToCart = useCallback(
-        (
-            product: Product,
-            options?: {
-                color?: ProductColor;
-                size?: string;
-                cut?: CutType;
-                pattern?: PatternType;
-                quantity?: number;
-            },
-        ) => {
-            const color = options?.color ?? product.colors[0];
-            const size = options?.size ?? product.sizes[0] ?? 'M';
-            const cut = options?.cut ?? product.cuts[0] ?? 'Normal';
-            const pattern = options?.pattern ?? product.patterns[0] ?? 'Uni';
-            const quantity = Math.max(1, options?.quantity ?? 1);
-
-            setCart((prev) => {
-                const idx = prev.findIndex(
-                    (item) =>
-                        item.productId === product.id &&
-                        item.color.name === color.name &&
-                        item.size === size &&
-                        item.cut === cut &&
-                        item.pattern === pattern,
-                );
-                if (idx >= 0) {
-                    const updated = [...prev];
-                    updated[idx] = { ...updated[idx], quantity: updated[idx].quantity + quantity };
-                    return updated;
-                }
-                return [
-                    ...prev,
-                    {
-                        productId: product.id,
-                        ref: product.ref,
-                        slug: product.slug,
-                        name: product.name,
-                        image: product.images[0],
-                        unitPrice: product.price,
-                        discountPercent: product.discountPercent,
-                        color,
-                        size,
-                        cut,
-                        pattern,
-                        quantity,
-                    },
-                ];
+    const login = useCallback(
+        async (email: string, password: string) => {
+            const res = await apiFetch<{ user: UserProfile; accessToken: string }>('/auth/login', {
+                method: 'POST',
+                body: JSON.stringify({ email, password }),
             });
-
-            const unitFinal = getDiscountedPrice(product.price, product.discountPercent);
-            showToast(
-                language === 'FR'
-                    ? `${product.name} (${size}) ajouté au panier · ${unitFinal} ${STORE_CONFIG.currency}`
-                    : `${product.name} (${size}) added to cart · ${unitFinal} ${STORE_CONFIG.currency}`,
-            );
+            setAccessToken(res.accessToken);
+            setUser(res.user);
+            await refreshCart();
+            await refreshWishlist();
+            showToast(`Bienvenue ${res.user.firstName} !`);
+            return res.user;
         },
-        [language, showToast],
+        [refreshCart, refreshWishlist, showToast],
     );
 
-    const removeFromCart = useCallback((index: number) => {
-        setCart((prev) => prev.filter((_, i) => i !== index));
-    }, []);
+    const register = useCallback(
+        async (data: { email: string; password: string; firstName: string; lastName: string; phone?: string }) => {
+            const res = await apiFetch<{ user: UserProfile; accessToken: string }>('/auth/register', {
+                method: 'POST',
+                body: JSON.stringify(data),
+            });
+            setAccessToken(res.accessToken);
+            setUser(res.user);
+            await refreshCart();
+            await refreshWishlist();
+            showToast(`Compte créé ! Bienvenue ${res.user.firstName}.`);
+            return res.user;
+        },
+        [refreshCart, refreshWishlist, showToast],
+    );
 
-    const updateCartQuantity = useCallback((index: number, quantity: number) => {
-        if (quantity <= 0) {
-            setCart((prev) => prev.filter((_, i) => i !== index));
-            return;
+    const logout = useCallback(async () => {
+        try {
+            await apiFetch('/auth/logout', { method: 'POST' });
+        } catch {
+            // ignore
         }
-        setCart((prev) => prev.map((item, i) => (i === index ? { ...item, quantity } : item)));
-    }, []);
+        setAccessToken(null);
+        setUser(null);
+        setFavorites([]);
+        await refreshCart();
+        showToast('Déconnecté.');
+    }, [refreshCart, showToast]);
 
-    const clearCart = useCallback(() => {
-        setCart([]);
-    }, []);
+    const addToCart = useCallback(
+        async (product: Product, options?: { variantId?: string; quantity?: number }) => {
+            const variantId = options?.variantId || product.variants?.[0]?.id;
+            if (!variantId) {
+                showToast('Aucune variante disponible pour ce produit.');
+                return;
+            }
+            const quantity = Math.max(1, options?.quantity ?? 1);
+            try {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const res = await apiFetch<any>('/cart/items', {
+                    method: 'POST',
+                    body: JSON.stringify({ variantId, quantity }),
+                });
+                applyCartPayload(res);
+                const unitFinal = getDiscountedPrice(product.price, product.discountPercent);
+                showToast(`${product.name} ajouté au panier · ${formatPrice(unitFinal)}`);
+            } catch (err) {
+                showToast(err instanceof ApiError ? err.message : 'Impossible d’ajouter au panier.');
+            }
+        },
+        [applyCartPayload, showToast],
+    );
+
+    const updateCartQuantity = useCallback(
+        async (cartItemId: string, quantity: number) => {
+            try {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const res = await apiFetch<any>(`/cart/items/${cartItemId}`, {
+                    method: 'PATCH',
+                    body: JSON.stringify({ quantity }),
+                });
+                applyCartPayload(res);
+            } catch (err) {
+                showToast(err instanceof ApiError ? err.message : 'Erreur lors de la mise à jour.');
+            }
+        },
+        [applyCartPayload, showToast],
+    );
+
+    const removeFromCart = useCallback(
+        async (cartItemId: string) => {
+            try {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const res = await apiFetch<any>(`/cart/items/${cartItemId}`, {
+                    method: 'DELETE',
+                });
+                applyCartPayload(res);
+            } catch (err) {
+                showToast(err instanceof ApiError ? err.message : 'Erreur lors de la suppression.');
+            }
+        },
+        [applyCartPayload, showToast],
+    );
+
+    const clearCart = useCallback(async () => {
+        try {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const res = await apiFetch<any>('/cart', { method: 'DELETE' });
+            applyCartPayload(res);
+        } catch {
+            setCart([]);
+        }
+    }, [applyCartPayload]);
+
+    const isFavorite = useCallback(
+        (productId: string) => favorites.some((p) => p.id === productId),
+        [favorites],
+    );
 
     const toggleFavorite = useCallback(
-        (productId: string) => {
-            setFavorites((prev) => {
-                const exists = prev.includes(productId);
-                const next = exists ? prev.filter((id) => id !== productId) : [...prev, productId];
-                showToast(
-                    exists
-                        ? language === 'FR'
-                            ? 'Retiré des favoris'
-                            : 'Removed from favorites'
-                        : language === 'FR'
-                          ? 'Ajouté aux favoris'
-                          : 'Added to favorites',
-                );
-                return next;
-            });
+        async (productId: string) => {
+            if (!getAccessToken()) {
+                showToast('Connectez-vous sur /compte pour enregistrer vos favoris.');
+                return;
+            }
+            const exists = isFavorite(productId);
+            try {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const rows = await apiFetch<any[]>(`/wishlist/${productId}`, {
+                    method: exists ? 'DELETE' : 'POST',
+                });
+                setFavorites(rows.map((r) => mapApiProductToUi(r.product, language)));
+                showToast(exists ? 'Retiré des favoris' : 'Ajouté aux favoris');
+            } catch (err) {
+                showToast(err instanceof ApiError ? err.message : 'Erreur favoris.');
+            }
         },
-        [language, showToast],
+        [isFavorite, language, showToast],
     );
-
-    const isFavorite = useCallback((productId: string) => favorites.includes(productId), [favorites]);
 
     const applyPromoCode = useCallback(
-        (rawCode: string) => {
-            const normalized = rawCode.trim().toUpperCase();
-            if (!normalized) {
+        async (code: string) => {
+            try {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const res = await apiFetch<any>('/cart/promo', {
+                    method: 'POST',
+                    body: JSON.stringify({ code }),
+                });
+                applyCartPayload(res);
+                return { ok: true, message: `Code ${code.toUpperCase()} appliqué.` };
+            } catch (err) {
                 return {
                     ok: false,
-                    message: language === 'FR' ? 'Veuillez saisir un code promo.' : 'Please enter a promo code.',
+                    message: err instanceof ApiError ? err.message : 'Code promo invalide.',
                 };
             }
-            const found = PROMO_CODES[normalized];
-            if (!found) {
-                return {
-                    ok: false,
-                    message:
-                        language === 'FR'
-                            ? 'Code invalide. Essayez SUPER10, WELCOME15 ou STREET20.'
-                            : 'Invalid code. Try SUPER10, WELCOME15 or STREET20.',
-                };
-            }
-            setActivePromo(found);
-            return {
-                ok: true,
-                message:
-                    language === 'FR'
-                        ? `Code ${found.code} appliqué (${found.label}).`
-                        : `Code ${found.code} applied (${found.label}).`,
-            };
         },
-        [language],
+        [applyCartPayload],
     );
 
-    const removePromoCode = useCallback(() => {
-        setActivePromo(null);
-    }, []);
+    const removePromoCode = useCallback(async () => {
+        try {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const res = await apiFetch<any>('/cart/promo', { method: 'DELETE' });
+            applyCartPayload(res);
+        } catch {
+            // ignore
+        }
+    }, [applyCartPayload]);
+
+    const applyGiftCard = useCallback(
+        async (code: string) => {
+            try {
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const res = await apiFetch<any>('/cart/gift-card', {
+                    method: 'POST',
+                    body: JSON.stringify({ code }),
+                });
+                applyCartPayload(res);
+                return { ok: true, message: 'Carte cadeau appliquée.' };
+            } catch (err) {
+                return {
+                    ok: false,
+                    message: err instanceof ApiError ? err.message : 'Carte cadeau invalide.',
+                };
+            }
+        },
+        [applyCartPayload],
+    );
 
     const t = useCallback(
-        (key: string) => {
-            return translations[language][key] ?? translations.FR[key] ?? key;
-        },
+        (key: string) => translations[language][key] ?? translations.FR[key] ?? key,
         [language],
     );
 
     const cartCount = useMemo(() => cart.reduce((acc, item) => acc + item.quantity, 0), [cart]);
     const favoritesCount = favorites.length;
+    const isFirstOrder = user ? !user.isFirstOrderDone : true;
 
     const value = useMemo<StoreContextValue>(
         () => ({
+            user,
+            authLoading,
             cart,
+            cartPricing,
             cartCount,
             favorites,
             favoritesCount,
@@ -367,6 +441,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             isFirstOrder,
             activePromo,
             toastMessage,
+            login,
+            register,
+            logout,
+            refreshCart,
+            refreshWishlist,
+            refreshUser,
             addToCart,
             removeFromCart,
             updateCartQuantity,
@@ -379,12 +459,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             toggleLanguage,
             applyPromoCode,
             removePromoCode,
-            setIsFirstOrder,
+            applyGiftCard,
             t,
             showToast,
         }),
         [
+            user,
+            authLoading,
             cart,
+            cartPricing,
             cartCount,
             favorites,
             favoritesCount,
@@ -394,6 +477,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             isFirstOrder,
             activePromo,
             toastMessage,
+            login,
+            register,
+            logout,
+            refreshCart,
+            refreshWishlist,
+            refreshUser,
             addToCart,
             removeFromCart,
             updateCartQuantity,
@@ -406,6 +495,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
             toggleLanguage,
             applyPromoCode,
             removePromoCode,
+            applyGiftCard,
             t,
             showToast,
         ],
@@ -416,8 +506,6 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
 export function useStore() {
     const ctx = useContext(StoreContext);
-    if (!ctx) {
-        throw new Error('useStore must be used within a StoreProvider');
-    }
+    if (!ctx) throw new Error('useStore must be used within a StoreProvider');
     return ctx;
 }

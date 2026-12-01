@@ -16,8 +16,12 @@ async function bootstrap() {
     app.use(compression());
     app.use(cookieParser());
 
+    const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:8000,http://127.0.0.1:8000')
+        .split(',')
+        .map((o) => o.trim());
+
     app.enableCors({
-        origin: process.env.FRONTEND_URL || 'http://localhost:8000',
+        origin: allowedOrigins,
         credentials: true,
     });
 

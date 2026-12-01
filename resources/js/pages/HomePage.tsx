@@ -1,58 +1,77 @@
 import { Link } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Carousel, CarouselSlide } from '@/components/store/Carousel';
 import { Marquee } from '@/components/store/Marquee';
 import { ProductCard } from '@/components/store/ProductCard';
 import { PromoRibbon } from '@/components/store/PromoRibbon';
 import { StoreLayout } from '@/components/store/StoreLayout';
 import { useStore } from '@/contexts/StoreContext';
-import productsData from '@/data/products.json';
+import { apiFetch, mapApiProductToUi } from '@/lib/api';
 import type { Product } from '@/types/store';
 
-const HERO_SLIDES: CarouselSlide[] = [
+const DEFAULT_HERO_SLIDES: CarouselSlide[] = [
     {
         src: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=1000&q=80',
         alt: 'Silhouette streetwear Supermade — ensemble urbain minimaliste',
-    },
-    {
-        src: 'https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=1000&q=80',
-        alt: 'Hoodie oversize Supermade — collection automne-hiver',
-    },
-    {
-        src: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=1000&q=80',
-        alt: 'Look éditorial Supermade — coupe contemporaine',
     },
 ];
 
 const ACCESSORY_SHOWCASE = [
     {
         title: 'Casquettes',
-        href: '/accessoires?type=Casquettes',
+        href: '/accessoires?type=casquettes',
         image: 'https://images.unsplash.com/photo-1588850561407-ed78c282e89b?auto=format&fit=crop&w=800&q=80',
         alt: 'Casquette streetwear Supermade',
     },
     {
         title: 'Sacs à dos',
-        href: '/accessoires?type=Sacs%20%C3%A0%20dos',
+        href: '/accessoires?type=sacs',
         image: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?auto=format&fit=crop&w=800&q=80',
         alt: 'Sac à dos architectural Supermade',
     },
     {
         title: 'Sacoches & Sacs',
-        href: '/accessoires?type=Sacoches',
+        href: '/accessoires?type=sacoches',
         image: 'https://images.unsplash.com/photo-1548036328-c9fa89d128fa?auto=format&fit=crop&w=800&q=80',
         alt: 'Sacoche urbaine Supermade',
     },
 ];
 
-const products = productsData as Product[];
-
 export default function HomePage() {
-    const { t } = useStore();
+    const { t, language } = useStore();
+    const [slides, setSlides] = useState<CarouselSlide[]>(DEFAULT_HERO_SLIDES);
+    const [newArrivals, setNewArrivals] = useState<Product[]>([]);
+    const [bestSellers, setBestSellers] = useState<Product[]>([]);
+    const [sales, setSales] = useState<Product[]>([]);
+    const [loading, setLoading] = useState(true);
 
-    const newArrivals = products.filter((p) => p.isNew || p.category === 'nouveau').slice(0, 6);
-    const bestSellers = products.filter((p) => p.isBestSeller || p.category === 'meilleures-ventes').slice(0, 6);
-    const sales = products.filter((p) => p.discountPercent > 0 || p.category === 'soldes').slice(0, 6);
+    useEffect(() => {
+        let active = true;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        apiFetch<any>('/home')
+            .then((data) => {
+                if (!active) return;
+                if (Array.isArray(data.heroSlides) && data.heroSlides.length > 0) {
+                    setSlides(
+                        data.heroSlides.map((s: { imageUrl: string; title: string }) => ({
+                            src: s.imageUrl,
+                            alt: s.title || 'Collection Supermade',
+                        })),
+                    );
+                }
+                setNewArrivals((data.newArrivals || []).map((p: unknown) => mapApiProductToUi(p, language)));
+                setBestSellers((data.bestSellers || []).map((p: unknown) => mapApiProductToUi(p, language)));
+                setSales((data.sales || []).map((p: unknown) => mapApiProductToUi(p, language)));
+            })
+            .catch(() => {})
+            .finally(() => {
+                if (active) setLoading(false);
+            });
+        return () => {
+            active = false;
+        };
+    }, [language]);
 
     return (
         <StoreLayout
@@ -77,7 +96,7 @@ export default function HomePage() {
                     </div>
 
                     <div className="lg:col-span-6">
-                        <Carousel slides={HERO_SLIDES} />
+                        <Carousel slides={slides} />
                     </div>
                 </div>
             </section>
@@ -99,11 +118,15 @@ export default function HomePage() {
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
                 </div>
-                <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
-                    {newArrivals.map((product) => (
-                        <ProductCard key={product.id} product={product} />
-                    ))}
-                </div>
+                {loading ? (
+                    <p className="py-10 text-center font-sans text-sm text-[var(--sm-muted-fg)]">Chargement…</p>
+                ) : (
+                    <div className="grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+                        {newArrivals.map((product) => (
+                            <ProductCard key={product.id} product={product} />
+                        ))}
+                    </div>
+                )}
             </section>
 
             {/* MEILLEUR VENTE */}
