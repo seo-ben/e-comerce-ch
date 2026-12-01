@@ -11,14 +11,6 @@ interface CatalogPageProps {
     category: CatalogCategory;
 }
 
-const CATALOG_META: Record<CatalogCategory, { title: string; slogan: string }> = {
-    nouveau: { title: 'NOUVEL ARRIVAGE', slogan: 'Arrivées ce mois.' },
-    'meilleures-ventes': { title: 'MEILLEURES VENTES', slogan: 'Trouve ton style, affirme ton identité.' },
-    vetements: { title: 'VÊTEMENTS', slogan: 'Trouve ton style, affirme ton identité.' },
-    soldes: { title: 'SOLDES', slogan: 'Les bons styles, à prix réduits.' },
-    accessoires: { title: 'ACCESSOIRES', slogan: 'La touche finale à ton look.' },
-};
-
 const GENDER_TO_API: Record<string, string> = {
     Masculin: 'MEN',
     Féminin: 'WOMEN',
@@ -33,8 +25,9 @@ const SORT_TO_API: Record<SortOption, string> = {
 };
 
 export default function CatalogPage({ category }: CatalogPageProps) {
-    const meta = CATALOG_META[category] ?? CATALOG_META.vetements;
-    const { language } = useStore();
+    const { language, t } = useStore();
+    const title = t(`catalog.${category}.title`);
+    const slogan = t(`catalog.${category}.slogan`);
 
     const initialParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const initialType = initialParams?.get('type') ?? 'Tous';
@@ -136,13 +129,13 @@ export default function CatalogPage({ category }: CatalogPageProps) {
     };
 
     return (
-        <StoreLayout title={meta.title} description={`${meta.title} — ${meta.slogan}`}>
+        <StoreLayout title={title} description={`${title} — ${slogan}`}>
             <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
                 <header className="mb-4">
                     <h1 className="text-4xl sm:text-5xl font-serif font-bold uppercase tracking-tight text-[var(--sm-fg)]">
-                        {meta.title}
+                        {title}
                     </h1>
-                    <p className="mt-2 text-xl sm:text-2xl font-serif text-[var(--sm-muted-fg)]">{meta.slogan}</p>
+                    <p className="mt-2 text-xl sm:text-2xl font-serif text-[var(--sm-muted-fg)]">{slogan}</p>
                     {subType && (
                         <div className="mt-3 inline-flex items-center gap-2 rounded-full border border-[var(--sm-border)] px-3 py-1 font-sans text-xs">
                             <span>
@@ -184,7 +177,7 @@ export default function CatalogPage({ category }: CatalogPageProps) {
 
                 <div className="mt-4 flex items-center justify-between font-sans text-xs text-[var(--sm-muted-fg)]">
                     <span>
-                        {total} article{total > 1 ? 's' : ''} trouvé{total > 1 ? 's' : ''}
+                        {total} {total > 1 ? t('catalog.foundPlural') : t('catalog.foundSingular')}
                     </span>
                     {(budget !== 250 || gender !== 'Tous' || productType !== 'Tous' || subType !== '') && (
                         <button
@@ -192,17 +185,17 @@ export default function CatalogPage({ category }: CatalogPageProps) {
                             onClick={handleResetFilters}
                             className="text-[#E58A00] hover:underline cursor-pointer"
                         >
-                            Réinitialiser les filtres
+                            {t('catalog.resetFilters')}
                         </button>
                     )}
                 </div>
 
                 {loading ? (
                     <div className="py-16 text-center font-sans text-sm text-[var(--sm-muted-fg)]">
-                        Chargement du catalogue…
+                        {t('catalog.loading')}
                     </div>
                 ) : items.length > 0 ? (
-                    <div className="mt-6 grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="mt-6 grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-3">
                         {items.map((product) => (
                             <ProductCard key={product.id} product={product} />
                         ))}
@@ -210,14 +203,14 @@ export default function CatalogPage({ category }: CatalogPageProps) {
                 ) : (
                     <div className="my-16 rounded-2xl border border-[var(--sm-border)] bg-[var(--sm-surface)] p-10 text-center">
                         <p className="text-lg font-serif text-[var(--sm-fg)]">
-                            Aucun article ne correspond à ces critères.
+                            {t('catalog.empty')}
                         </p>
                         <button
                             type="button"
                             onClick={handleResetFilters}
                             className="mt-4 rounded-lg bg-[#E58A00] px-5 py-2 font-sans text-sm font-semibold text-white hover:bg-[#cc7a00] cursor-pointer"
                         >
-                            Voir tout le catalogue
+                            {t('catalog.seeAllCatalog')}
                         </button>
                     </div>
                 )}

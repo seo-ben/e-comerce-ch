@@ -1,7 +1,24 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Res, UseGuards } from '@nestjs/common';
+import {
+    BadRequestException,
+    Body,
+    Controller,
+    Delete,
+    Get,
+    Param,
+    Patch,
+    Post,
+    Res,
+    UploadedFile,
+    UseGuards,
+    UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { OrderStatus, Prisma, ReturnStatus, UserRole } from '@prisma/client';
 import { Response } from 'express';
+import * as fs from 'fs';
+import { diskStorage } from 'multer';
+import { extname, join } from 'path';
 import { AuthUserPayload, CurrentUser } from '@/common/decorators/current-user.decorator';
 import { Roles } from '@/common/decorators/roles.decorator';
 import { JwtAuthGuard } from '@/common/guards/jwt-auth.guard';
@@ -32,8 +49,62 @@ export class AdminController {
         return this.uploadsService.createSignedUploadUrl(body.filename, body.contentType);
     }
 
+    @Post('uploads/image')
+    @UseInterceptors(
+        FileInterceptor('file', {
+            storage: diskStorage({
+                destination: (_req, _file, cb) => {
+                    const dir = join(process.cwd(), 'public', 'uploads');
+                    fs.mkdirSync(dir, { recursive: true });
+                    cb(null, dir);
+                },
+                filename: (_req, file, cb) => {
+                    const unique = `${Date.now()}-${Math.round(Math.random() * 1e6)}`;
+                    cb(null, `product-${unique}${extname(file.originalname) || '.jpg'}`);
+                },
+            }),
+            limits: { fileSize: 5 * 1024 * 1024 },
+        }),
+    )
+    uploadImage(@UploadedFile() file?: { filename: string }) {
+        if (!file) {
+            throw new BadRequestException({ code: 'NO_FILE', message: 'Aucun fichier reçu.' });
+        }
+        const baseUrl = process.env.APP_URL || 'http://127.0.0.1:3001';
+        return { url: `${baseUrl}/uploads/${file.filename}` };
+    }
+
+    @Get('products')
+    listProducts() {
+        return this.prisma.product.findMany({
+            include: { category: true, images: { where: { isPrimary: true }, take: 1 }, variants: true },
+            orderBy: { createdAt: 'desc' },
+            take: 200,
+        });
+    }
+
     @Post('products')
-    createProduct(@CurrentUser() user: AuthUserPayload, @Body() body: Prisma.ProductCreateInput) {
+    createProduct(
+        @CurrentUser() user: AuthUserPayload,
+        @Body()
+        body: {
+            sku: string;
+            slug: string;
+            nameFr: string;
+            nameEn?: string;
+            descriptionFr?: string;
+            categoryId: string;
+            gender?: 'MEN' | 'WOMEN' | 'UNISEX';
+            basePrice: number;
+            discountPercent?: number;
+            material?: string;
+            imageUrl?: string;
+            initialStock?: number;
+            isNew?: boolean;
+            isBestSeller?: boolean;
+            isOnSale?: boolean;
+        },
+    ) {
         return this.adminService.createProduct(user.sub, body);
     }
 
@@ -76,9 +147,34 @@ export class AdminController {
         return this.adminService.handleReturn(user.sub, id, status);
     }
 
+    @Get('promo-codes')
+    listPromos() {
+        return this.prisma.promoCode.findMany({ orderBy: { code: 'asc' } });
+    }
+
     @Post('promo-codes')
     createPromo(@Body() body: Prisma.PromoCodeCreateInput) {
-        return this.prisma.promoCode.create({ data: body });
+        return this.prisma.promoCode.create({
+            data: { ...body, code: String(body.code).toUpperCase(), appliesToCategoryIds: body.appliesToCategoryIds ?? [] },
+        });
+    }
+
+    @Patch('promo-codes/:id')
+    updatePromo(@Param('id') id: string, @Body() body: Prisma.PromoCodeUpdateInput) {
+        return this.prisma.promoCode.update({ where: { id }, data: body });
+    }
+
+    @Delete('promo-codes/:id')
+    deletePromo(@Param('id') id: string) {
+        return this.prisma.promoCode.delete({ where: { id } });
+    }
+
+    @Get('tombola')
+    listTombola() {
+        return this.prisma.tombolaCampaign.findMany({
+            include: { _count: { select: { entries: true } } },
+            orderBy: { startsAt: 'desc' },
+        });
     }
 
     @Post('tombola/:id/draw')
@@ -89,9 +185,24 @@ export class AdminController {
     @Get('customers')
     listCustomers() {
         return this.prisma.user.findMany({
-            select: { id: true, email: true, firstName: true, lastName: true, role: true, isActive: true, createdAt: true },
+            select: {
+                id: true,
+                email: true,
+                firstName: true,
+                lastName: true,
+                role: true,
+                loyaltyPoints: true,
+                isActive: true,
+                createdAt: true,
+            },
+            orderBy: { createdAt: 'desc' },
             take: 100,
         });
+    }
+
+    @Patch('customers/:id')
+    updateCustomer(@Param('id') id: string, @Body() body: { isActive?: boolean }) {
+        return this.prisma.user.update({ where: { id }, data: { isActive: body.isActive } });
     }
 
     @Get('export/:entity')

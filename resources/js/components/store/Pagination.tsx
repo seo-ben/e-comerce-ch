@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react';
+import { useStore } from '@/contexts/StoreContext';
 
 interface PaginationProps {
     currentPage: number;
@@ -9,6 +10,7 @@ interface PaginationProps {
 }
 
 export function Pagination({ currentPage, totalPages, perPage, onPageChange, onPerPageChange }: PaginationProps) {
+    const { t } = useStore();
     const pages = Array.from({ length: Math.max(1, totalPages) }, (_, i) => i + 1);
 
     return (
@@ -19,7 +21,7 @@ export function Pagination({ currentPage, totalPages, perPage, onPageChange, onP
             {/* Left: Afficher 12 */}
             <div className="flex items-center gap-2 rounded-lg border border-[var(--sm-border)] px-3 py-1.5">
                 <label htmlFor="per-page-select" className="text-[var(--sm-muted-fg)]">
-                    Afficher
+                    {t('pagination.show')}
                 </label>
                 <select
                     id="per-page-select"
@@ -27,9 +29,9 @@ export function Pagination({ currentPage, totalPages, perPage, onPageChange, onP
                     onChange={(e) => onPerPageChange(Number(e.target.value))}
                     className="bg-transparent font-semibold text-[var(--sm-fg)] focus:outline-none cursor-pointer"
                 >
-                    <option value={12}>12 Pages</option>
-                    <option value={24}>24 Pages</option>
-                    <option value={36}>36 Pages</option>
+                    <option value={12}>12 {t('pagination.pages')}</option>
+                    <option value={24}>24 {t('pagination.pages')}</option>
+                    <option value={36}>36 {t('pagination.pages')}</option>
                 </select>
             </div>
 
@@ -58,7 +60,7 @@ export function Pagination({ currentPage, totalPages, perPage, onPageChange, onP
                     aria-label="Page suivante"
                     className="flex h-7 items-center gap-1 rounded border border-[var(--sm-border)] px-2.5 text-xs text-[var(--sm-fg)] transition hover:border-[var(--sm-fg)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                 >
-                    <span>suivant</span>
+                    <span>{t('pagination.next')}</span>
                     <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
             </div>

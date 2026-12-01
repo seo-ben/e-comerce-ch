@@ -48,11 +48,11 @@ export function ProductCard({ product }: ProductCardProps) {
                 </div>
 
                 {/* Bottom overlay: Ajouter • XX € */}
-                <div className="absolute inset-x-0 bottom-3 flex justify-center px-3">
+                <div className="absolute inset-x-0 bottom-2 sm:bottom-3 flex justify-center px-2 sm:px-3">
                     <button
                         type="button"
                         onClick={() => addToCart(product)}
-                        className="rounded border border-neutral-200 bg-white/95 px-4 py-1.5 font-sans text-xs font-medium text-black shadow-sm backdrop-blur-sm transition hover:bg-[#E58A00] hover:border-[#E58A00] hover:text-white cursor-pointer"
+                        className="rounded border border-neutral-200 bg-white/95 px-2.5 py-1 sm:px-4 sm:py-1.5 font-sans text-[11px] sm:text-xs font-medium text-black shadow-sm backdrop-blur-sm transition hover:bg-[#E58A00] hover:border-[#E58A00] hover:text-white cursor-pointer"
                     >
                         {t('action.add')} • {formatPrice(finalPrice)}
                     </button>
@@ -60,20 +60,20 @@ export function ProductCard({ product }: ProductCardProps) {
             </div>
 
             {/* Product info */}
-            <div className="mt-2.5 flex items-baseline justify-between gap-2">
+            <div className="mt-2 sm:mt-2.5 flex items-baseline justify-between gap-1.5 sm:gap-2">
                 <Link
                     href={`/produit/${product.slug}`}
-                    className="text-sm sm:text-base font-serif text-[var(--sm-fg)] hover:text-[#E58A00] transition-colors truncate"
+                    className="text-xs sm:text-base font-serif text-[var(--sm-fg)] hover:text-[#E58A00] transition-colors truncate"
                 >
                     {product.name}
                 </Link>
-                <div className="flex items-baseline gap-1.5 shrink-0 font-serif">
+                <div className="flex items-baseline gap-1 sm:gap-1.5 shrink-0 font-serif">
                     {hasDiscount && (
-                        <span className="text-xs text-[var(--sm-muted-fg)] line-through">
+                        <span className="text-[10px] sm:text-xs text-[var(--sm-muted-fg)] line-through">
                             {formatPrice(product.price)}
                         </span>
                     )}
-                    <span className="text-sm sm:text-base font-bold text-[var(--sm-fg)]">
+                    <span className="text-xs sm:text-base font-bold text-[var(--sm-fg)]">
                         {formatPrice(finalPrice)}
                     </span>
                 </div>

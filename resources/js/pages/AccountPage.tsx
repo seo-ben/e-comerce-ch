@@ -1,9 +1,9 @@
 import { Link } from '@inertiajs/react';
-import { LogOut, Package, Shield, Sparkles, User } from 'lucide-react';
+import { Download, Eye, LogOut, Package, Shield, Sparkles, User } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { StoreLayout } from '@/components/store/StoreLayout';
 import { useStore } from '@/contexts/StoreContext';
-import { API_BASE_URL, ApiError, apiFetch } from '@/lib/api';
+import { API_BASE_URL, ApiError, apiFetch, getAccessToken } from '@/lib/api';
 import { formatCents } from '@/types/store';
 
 interface OrderSummary {
@@ -15,7 +15,7 @@ interface OrderSummary {
 }
 
 export default function AccountPage() {
-    const { user, authLoading, login, register, logout, favoritesCount, cartCount } = useStore();
+    const { user, authLoading, login, register, logout, favoritesCount, cartCount, showToast } = useStore();
 
     const [mode, setMode] = useState<'login' | 'register'>('login');
     const [email, setEmail] = useState('');
@@ -27,6 +27,31 @@ export default function AccountPage() {
     const [submitting, setSubmitting] = useState(false);
 
     const [orders, setOrders] = useState<OrderSummary[]>([]);
+
+    const fetchInvoiceBlob = async (orderNumber: string, download: boolean) => {
+        const token = getAccessToken();
+        const res = await fetch(`${API_BASE_URL}/orders/${orderNumber}/invoice`, {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            credentials: 'include',
+        });
+        if (!res.ok) {
+            showToast('Impossible de récupérer la facture.');
+            return;
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        if (download) {
+            const a = document.createElement('a');
+            a.href = blobUrl;
+            a.download = `facture-${orderNumber}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+        } else {
+            window.open(blobUrl, '_blank', 'noopener,noreferrer');
+        }
+    };
 
     useEffect(() => {
         if (!user) {
@@ -245,16 +270,24 @@ export default function AccountPage() {
                                                     <strong>{ord.status}</strong>
                                                 </p>
                                             </div>
-                                            <div className="flex items-center gap-4">
+                                            <div className="flex items-center gap-3">
                                                 <span className="font-bold">{formatCents(ord.total)}</span>
-                                                <a
-                                                    href={`${API_BASE_URL}/orders/${ord.number}/invoice`}
-                                                    target="_blank"
-                                                    rel="noreferrer"
-                                                    className="text-xs font-semibold text-[#E58A00] hover:underline"
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void fetchInvoiceBlob(ord.number, false)}
+                                                    className="inline-flex items-center gap-1 rounded-md border border-[var(--sm-border)] px-2.5 py-1 text-xs font-semibold hover:bg-[var(--sm-bg)] cursor-pointer"
                                                 >
-                                                    Facture PDF
-                                                </a>
+                                                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                                                    <span>Voir</span>
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => void fetchInvoiceBlob(ord.number, true)}
+                                                    className="inline-flex items-center gap-1 rounded-md border border-[#E58A00] px-2.5 py-1 text-xs font-semibold text-[#E58A00] hover:bg-[#E58A00] hover:text-white transition cursor-pointer"
+                                                >
+                                                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                                                    <span>Télécharger PDF</span>
+                                                </button>
                                             </div>
                                         </div>
                                     ))}

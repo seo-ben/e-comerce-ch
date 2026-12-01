@@ -144,6 +144,13 @@ export class CheckoutService {
                 include: { items: true },
             });
 
+            // Empty the user/guest cart once the order is placed
+            await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+            await tx.cart.update({
+                where: { id: cart.id },
+                data: { promoCodeId: null, giftCardId: null },
+            });
+
             return { order: created, clientSecret: paymentIntent.clientSecret };
         });
 

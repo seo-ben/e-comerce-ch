@@ -27,7 +27,7 @@ export default function FavoritesPage() {
                         </Link>
                     </div>
                 ) : favorites.length > 0 ? (
-                    <div className="mt-8 grid grid-cols-1 gap-x-6 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="mt-8 grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-6 sm:gap-y-10 lg:grid-cols-3">
                         {favorites.map((product) => (
                             <ProductCard key={product.id} product={product} />
                         ))}

@@ -35,10 +35,76 @@ export class AdminService {
         return { revenueCents: revenue, orderCount, averageBasketCents: averageBasket, lowStockVariants, topProducts };
     }
 
-    async createProduct(actorId: string, data: Prisma.ProductCreateInput) {
-        const created = await this.prisma.product.create({ data });
+    async createProduct(
+        actorId: string,
+        data: {
+            sku: string;
+            slug: string;
+            nameFr: string;
+            nameEn?: string;
+            descriptionFr?: string;
+            categoryId: string;
+            gender?: 'MEN' | 'WOMEN' | 'UNISEX';
+            basePrice: number;
+            discountPercent?: number;
+            material?: string;
+            imageUrl?: string;
+            initialStock?: number;
+            isNew?: boolean;
+            isBestSeller?: boolean;
+            isOnSale?: boolean;
+        },
+    ) {
+        const discount = data.discountPercent ?? 0;
+        const compareAtPrice = discount > 0 ? Math.round(data.basePrice / (1 - discount / 100)) : null;
+        const stock = data.initialStock ?? 12;
+
+        const created = await this.prisma.product.create({
+            data: {
+                sku: data.sku.toUpperCase(),
+                slug: data.slug.toLowerCase(),
+                name: { fr: data.nameFr, en: data.nameEn || data.nameFr },
+                description: { fr: data.descriptionFr || '', en: data.descriptionFr || '' },
+                categoryId: data.categoryId,
+                gender: data.gender || 'UNISEX',
+                basePrice: data.basePrice,
+                compareAtPrice,
+                discountPercent: discount,
+                material: data.material || 'Coton 100 %',
+                length: 'Standard',
+                isNew: Boolean(data.isNew),
+                isBestSeller: Boolean(data.isBestSeller),
+                isOnSale: discount > 0 || Boolean(data.isOnSale),
+                ...(data.imageUrl
+                    ? {
+                          images: {
+                              create: { url: data.imageUrl, alt: data.nameFr, position: 0, isPrimary: true },
+                          },
+                      }
+                    : {}),
+                variants: {
+                    create: [
+                        {
+                            sku: `${data.sku.toUpperCase()}-M`,
+                            colorName: 'Noir',
+                            colorHex: '#111111',
+                            size: 'M',
+                            stock,
+                        },
+                        {
+                            sku: `${data.sku.toUpperCase()}-L`,
+                            colorName: 'Noir',
+                            colorHex: '#111111',
+                            size: 'L',
+                            stock,
+                        },
+                    ],
+                },
+            },
+            include: { category: true, images: true, variants: true },
+        });
         await this.redis.delByPrefix('catalog:');
-        await this.logAudit(actorId, 'CREATE', 'Product', created.id, created);
+        await this.logAudit(actorId, 'CREATE', 'Product', created.id, { sku: created.sku });
         return created;
     }
 

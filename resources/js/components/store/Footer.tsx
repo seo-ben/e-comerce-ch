@@ -18,17 +18,17 @@ export function Footer() {
                             <ul className="space-y-1.5 text-sm text-[var(--sm-footer-fg)]">
                                 <li>
                                     <Link href="/suivi-commande" className="hover:text-[var(--sm-fg)] transition-colors">
-                                        Suivi de commande
+                                        {t('footer.trackOrder')}
                                     </Link>
                                 </li>
                                 <li>
                                     <Link href="/contact" className="hover:text-[var(--sm-fg)] transition-colors">
-                                        Nous contacter
+                                        {t('footer.contactUs')}
                                     </Link>
                                 </li>
                                 <li>
                                     <Link href="/faq" className="hover:text-[var(--sm-fg)] transition-colors">
-                                        FAQ
+                                        {t('footer.faq')}
                                     </Link>
                                 </li>
                             </ul>
@@ -42,22 +42,22 @@ export function Footer() {
                             <ul className="space-y-1.5 text-sm text-[var(--sm-footer-fg)]">
                                 <li>
                                     <Link href="/livraison" className="hover:text-[var(--sm-fg)] transition-colors">
-                                        Politique d&apos;expédition
+                                        {t('footer.shippingPolicy')}
                                     </Link>
                                 </li>
                                 <li>
                                     <Link href="/retours" className="hover:text-[var(--sm-fg)] transition-colors">
-                                        Retours et remboursements
+                                        {t('footer.returnsRefunds')}
                                     </Link>
                                 </li>
                                 <li>
                                     <Link href="/confidentialite" className="hover:text-[var(--sm-fg)] transition-colors">
-                                        Politique de confidentialité
+                                        {t('footer.privacyPolicy')}
                                     </Link>
                                 </li>
                                 <li>
                                     <Link href="/conditions" className="hover:text-[var(--sm-fg)] transition-colors">
-                                        Conditions d&apos;utilisation
+                                        {t('footer.terms')}
                                     </Link>
                                 </li>
                             </ul>
@@ -71,17 +71,17 @@ export function Footer() {
                             <ul className="space-y-1.5 text-sm text-[var(--sm-footer-fg)]">
                                 <li>
                                     <Link href="/club-membres" className="hover:text-[var(--sm-fg)] transition-colors">
-                                        Club des membres
+                                        {t('footer.memberClub')}
                                     </Link>
                                 </li>
                                 <li>
                                     <Link href="/carte-cadeau" className="hover:text-[var(--sm-fg)] transition-colors">
-                                        Carte cadeau
+                                        {t('footer.giftCard')}
                                     </Link>
                                 </li>
                                 <li>
                                     <Link href="/vetements" className="hover:text-[var(--sm-fg)] transition-colors">
-                                        Vêtements de rue
+                                        {t('footer.streetwear')}
                                     </Link>
                                 </li>
                             </ul>

@@ -79,10 +79,10 @@ export function FilterBar({
                         onChange={(e) => onGenderChange(e.target.value)}
                         className="rounded-xl border border-[var(--sm-fg)]/40 bg-[var(--sm-bg)] px-4 py-2 text-sm text-[var(--sm-fg)] focus:border-[#E58A00] focus:outline-none cursor-pointer"
                     >
-                        <option value="Tous">Genre : Tous</option>
-                        <option value="Masculin">Masculin</option>
-                        <option value="Féminin">Féminin</option>
-                        <option value="Unisexe">Unisexe</option>
+                        <option value="Tous">{t('filter.genderAll')}</option>
+                        <option value="Masculin">{t('filter.men')}</option>
+                        <option value="Féminin">{t('filter.women')}</option>
+                        <option value="Unisexe">{t('filter.unisex')}</option>
                     </select>
                 </div>
 
@@ -97,7 +97,7 @@ export function FilterBar({
                         onChange={(e) => onProductTypeChange(e.target.value)}
                         className="rounded-xl border border-[var(--sm-fg)]/40 bg-[var(--sm-bg)] px-4 py-2 text-sm text-[var(--sm-fg)] focus:border-[#E58A00] focus:outline-none cursor-pointer"
                     >
-                        <option value="Tous">Type : Tous</option>
+                        <option value="Tous">{t('filter.typeAll')}</option>
                         {availableTypes.map((type) => (
                             <option key={type} value={type}>
                                 {type}
@@ -117,10 +117,10 @@ export function FilterBar({
                         onChange={(e) => onSortChange(e.target.value as SortOption)}
                         className="rounded-xl border border-[var(--sm-border)] bg-[var(--sm-bg)] px-3 py-2 text-sm text-[var(--sm-muted-fg)] focus:border-[#E58A00] focus:outline-none cursor-pointer"
                     >
-                        <option value="featured">Trier : Vedette</option>
-                        <option value="price-asc">Prix croissant</option>
-                        <option value="price-desc">Prix décroissant</option>
-                        <option value="discount">Meilleures remises</option>
+                        <option value="featured">{t('filter.sortFeatured')}</option>
+                        <option value="price-asc">{t('filter.sortPriceAsc')}</option>
+                        <option value="price-desc">{t('filter.sortPriceDesc')}</option>
+                        <option value="discount">{t('filter.sortDiscount')}</option>
                     </select>
                 </div>
             </div>

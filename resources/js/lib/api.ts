@@ -1,6 +1,17 @@
 import type { CutType, Gender, PatternType, Product } from '@/types/store';
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:3001/api/v1';
+function resolveApiBaseUrl(): string {
+    const envUrl = import.meta.env.VITE_API_URL as string | undefined;
+    if (typeof window !== 'undefined') {
+        const host = window.location.hostname;
+        if (host && host !== 'localhost' && host !== '127.0.0.1') {
+            return `http://${host}:3001/api/v1`;
+        }
+    }
+    return envUrl || 'http://127.0.0.1:3001/api/v1';
+}
+
+export const API_BASE_URL = resolveApiBaseUrl();
 
 const TOKEN_KEY = 'supermade-access-token';
 
