@@ -3,6 +3,7 @@ import {
     Download,
     History,
     LayoutDashboard,
+    Megaphone,
     Package,
     Plus,
     ShoppingBag,
@@ -13,12 +14,13 @@ import {
 } from 'lucide-react';
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { AdminProductModal } from '@/components/store/AdminProductModal';
+import { Marquee, MarqueeItemData } from '@/components/store/Marquee';
 import { StoreLayout } from '@/components/store/StoreLayout';
 import { useStore } from '@/contexts/StoreContext';
 import { API_BASE_URL, ApiError, apiFetch, getAccessToken } from '@/lib/api';
 import { formatCents } from '@/types/store';
 
-type AdminTab = 'dashboard' | 'products' | 'orders' | 'promos' | 'customers' | 'audit';
+type AdminTab = 'dashboard' | 'products' | 'orders' | 'promos' | 'marquee' | 'customers' | 'audit';
 
 export default function AdminPage() {
     const { user, showToast } = useStore();
@@ -41,6 +43,7 @@ export default function AdminPage() {
     const [customers, setCustomers] = useState<any[]>([]);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const [auditLogs, setAuditLogs] = useState<any[]>([]);
+    const [marqueeItems, setMarqueeItems] = useState<MarqueeItemData[]>([]);
 
     // New product modal
     const [showNewProduct, setShowNewProduct] = useState(false);
@@ -53,6 +56,15 @@ export default function AdminPage() {
         firstOrderOnly: false,
     });
 
+    // New marquee item form
+    const [newMarquee, setNewMarquee] = useState({
+        label: '',
+        url: '/soldes',
+        color: 'white',
+        position: '0',
+        isActive: true,
+    });
+
     const isAdmin = user && (user.role === 'ADMIN' || user.role === 'MANAGER');
 
     const loadAll = useCallback(async () => {
@@ -61,7 +73,7 @@ export default function AdminPage() {
             return;
         }
         try {
-            const [s, p, catTree, o, pr, tb, cu, au] = await Promise.all([
+            const [s, p, catTree, o, pr, tb, cu, au, mq] = await Promise.all([
                 apiFetch('/admin/dashboard'),
                 apiFetch<unknown[]>('/admin/products'),
                 apiFetch<unknown[]>('/categories'),
@@ -70,6 +82,7 @@ export default function AdminPage() {
                 apiFetch<unknown[]>('/admin/tombola'),
                 apiFetch<unknown[]>('/admin/customers'),
                 apiFetch<unknown[]>('/admin/audit-logs'),
+                apiFetch<MarqueeItemData[]>('/admin/marquee'),
             ]);
             setStats(s);
             setProducts(p);
@@ -91,6 +104,7 @@ export default function AdminPage() {
             setTombolas(tb);
             setCustomers(cu);
             setAuditLogs(au);
+            setMarqueeItems(mq);
         } catch (err) {
             showToast(err instanceof ApiError ? err.message : 'Erreur de chargement admin.');
         } finally {
@@ -206,11 +220,69 @@ export default function AdminPage() {
         await loadAll();
     };
 
+    const handleCreateMarquee = async (e: FormEvent) => {
+        e.preventDefault();
+        try {
+            await apiFetch('/admin/marquee', {
+                method: 'POST',
+                body: JSON.stringify({
+                    label: newMarquee.label,
+                    url: newMarquee.url,
+                    color: newMarquee.color,
+                    position: Number(newMarquee.position) || 0,
+                    isActive: newMarquee.isActive,
+                }),
+            });
+            showToast(`Élément « ${newMarquee.label} » ajouté au bandeau.`);
+            setNewMarquee({
+                label: '',
+                url: '/soldes',
+                color: 'white',
+                position: String(marqueeItems.length + 1),
+                isActive: true,
+            });
+            await loadAll();
+        } catch (err) {
+            showToast(err instanceof ApiError ? err.message : 'Erreur création bandeau.');
+        }
+    };
+
+    const handleToggleMarquee = async (id: string, isActive: boolean) => {
+        await apiFetch(`/admin/marquee/${id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({ isActive: !isActive }),
+        });
+        showToast(!isActive ? 'Élément activé sur le bandeau.' : 'Élément masqué du bandeau.');
+        await loadAll();
+    };
+
+    const handleUpdateMarquee = async (item: MarqueeItemData) => {
+        if (!item.id) return;
+        await apiFetch(`/admin/marquee/${item.id}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+                label: item.label,
+                url: item.url,
+                color: item.color,
+                position: Number(item.position) || 0,
+            }),
+        });
+        showToast('Élément du bandeau mis à jour.');
+        await loadAll();
+    };
+
+    const handleDeleteMarquee = async (id: string) => {
+        await apiFetch(`/admin/marquee/${id}`, { method: 'DELETE' });
+        showToast('Élément supprimé du bandeau.');
+        await loadAll();
+    };
+
     const tabs: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
         { id: 'dashboard', label: 'Vue d’ensemble', icon: <LayoutDashboard className="h-4 w-4" /> },
         { id: 'products', label: `Produits (${products.length})`, icon: <Package className="h-4 w-4" /> },
         { id: 'orders', label: `Commandes (${orders.length})`, icon: <ShoppingBag className="h-4 w-4" /> },
         { id: 'promos', label: 'Promos & Tombola', icon: <Tag className="h-4 w-4" /> },
+        { id: 'marquee', label: `Bandeau (${marqueeItems.filter((m) => m.isActive !== false).length})`, icon: <Megaphone className="h-4 w-4" /> },
         { id: 'customers', label: `Clients (${customers.length})`, icon: <Users className="h-4 w-4" /> },
         { id: 'audit', label: 'Audit', icon: <History className="h-4 w-4" /> },
     ];
@@ -585,6 +657,237 @@ export default function AdminPage() {
                                             </button>
                                         </div>
                                     ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* TAB: MARQUEE / BANDEAU DÉFILANT */}
+                        {tab === 'marquee' && (
+                            <div className="space-y-6">
+                                <div className="rounded-2xl border border-[var(--sm-border)] bg-[var(--sm-surface)] p-5 space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div>
+                                            <h2 className="font-serif text-xl font-bold">Aperçu en direct du bandeau</h2>
+                                            <p className="text-xs text-[var(--sm-muted-fg)]">
+                                                Seuls les éléments marqués « Actif » apparaissent sur la page d&apos;accueil.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <div className="overflow-hidden rounded-lg border border-[var(--sm-border)]">
+                                        {marqueeItems.some((m) => m.isActive !== false) ? (
+                                            <Marquee items={marqueeItems} />
+                                        ) : (
+                                            <div className="bg-black py-3 text-center text-xs text-neutral-400">
+                                                Aucun élément actif — le bandeau est actuellement masqué sur le site.
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="rounded-2xl border border-[var(--sm-border)] bg-[var(--sm-surface)] p-5 space-y-4">
+                                    <h3 className="font-serif text-lg font-bold">Ajouter un élément au bandeau</h3>
+                                    <div className="flex flex-wrap gap-2 text-xs">
+                                        <span className="text-[var(--sm-muted-fg)] self-center">Modèles rapides :</span>
+                                        {[
+                                            { label: 'Promo 10%', url: '/soldes', color: 'white' },
+                                            { label: 'Code promo', url: '/soldes?promo=SUPER10', color: 'orange' },
+                                            { label: 'Tombola', url: '/tombola', color: 'white' },
+                                            { label: 'Livraison', url: '/livraison', color: 'orange' },
+                                            { label: 'Nouveautés', url: '/nouveau', color: 'white' },
+                                        ].map((preset) => (
+                                            <button
+                                                key={preset.label}
+                                                type="button"
+                                                onClick={() =>
+                                                    setNewMarquee((prev) => ({
+                                                        ...prev,
+                                                        label: preset.label,
+                                                        url: preset.url,
+                                                        color: preset.color,
+                                                    }))
+                                                }
+                                                className="rounded-full border border-[var(--sm-border)] bg-[var(--sm-bg)] px-3 py-1 hover:border-[#E58A00] cursor-pointer"
+                                            >
+                                                + {preset.label}
+                                            </button>
+                                        ))}
+                                    </div>
+
+                                    <form onSubmit={handleCreateMarquee} className="grid grid-cols-1 gap-3 sm:grid-cols-12 items-end">
+                                        <div className="sm:col-span-3">
+                                            <label className="block text-[11px] font-semibold text-[var(--sm-muted-fg)] mb-1">
+                                                Texte affiché
+                                            </label>
+                                            <input
+                                                type="text"
+                                                required
+                                                placeholder="Ex: Livraison offerte"
+                                                value={newMarquee.label}
+                                                onChange={(e) => setNewMarquee({ ...newMarquee, label: e.target.value })}
+                                                className="w-full rounded border border-[var(--sm-border)] bg-[var(--sm-bg)] px-3 py-1.5 text-xs"
+                                            />
+                                        </div>
+                                        <div className="sm:col-span-4">
+                                            <label className="block text-[11px] font-semibold text-[var(--sm-muted-fg)] mb-1">
+                                                Lien (URL interne ou externe)
+                                            </label>
+                                            <input
+                                                type="text"
+                                                required
+                                                placeholder="/soldes"
+                                                value={newMarquee.url}
+                                                onChange={(e) => setNewMarquee({ ...newMarquee, url: e.target.value })}
+                                                className="w-full rounded border border-[var(--sm-border)] bg-[var(--sm-bg)] px-3 py-1.5 text-xs"
+                                            />
+                                        </div>
+                                        <div className="sm:col-span-2">
+                                            <label className="block text-[11px] font-semibold text-[var(--sm-muted-fg)] mb-1">
+                                                Couleur
+                                            </label>
+                                            <select
+                                                value={newMarquee.color}
+                                                onChange={(e) => setNewMarquee({ ...newMarquee, color: e.target.value })}
+                                                className="w-full rounded border border-[var(--sm-border)] bg-[var(--sm-bg)] px-2 py-1.5 text-xs"
+                                            >
+                                                <option value="white">Blanc</option>
+                                                <option value="orange">Orange (#E58A00)</option>
+                                            </select>
+                                        </div>
+                                        <div className="sm:col-span-1">
+                                            <label className="block text-[11px] font-semibold text-[var(--sm-muted-fg)] mb-1">
+                                                Ordre
+                                            </label>
+                                            <input
+                                                type="number"
+                                                value={newMarquee.position}
+                                                onChange={(e) => setNewMarquee({ ...newMarquee, position: e.target.value })}
+                                                className="w-full rounded border border-[var(--sm-border)] bg-[var(--sm-bg)] px-2 py-1.5 text-xs"
+                                            />
+                                        </div>
+                                        <div className="sm:col-span-2 flex items-center gap-2">
+                                            <label className="inline-flex items-center gap-1.5 text-xs cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={newMarquee.isActive}
+                                                    onChange={(e) => setNewMarquee({ ...newMarquee, isActive: e.target.checked })}
+                                                />
+                                                <span>Actif</span>
+                                            </label>
+                                            <button
+                                                type="submit"
+                                                className="ml-auto inline-flex items-center gap-1 rounded bg-[#E58A00] px-4 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                                            >
+                                                <Plus className="h-3.5 w-3.5" />
+                                                <span>Ajouter</span>
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+
+                                <div className="rounded-2xl border border-[var(--sm-border)] bg-[var(--sm-surface)] p-5 overflow-x-auto">
+                                    <h3 className="font-serif text-lg font-bold mb-3">Éléments du bandeau ({marqueeItems.length})</h3>
+                                    <table className="w-full text-left text-xs">
+                                        <thead>
+                                            <tr className="border-b border-[var(--sm-border)] text-[var(--sm-muted-fg)]">
+                                                <th className="py-2 pr-3">Ordre</th>
+                                                <th className="py-2 pr-3">Texte</th>
+                                                <th className="py-2 pr-3">Lien</th>
+                                                <th className="py-2 pr-3">Couleur</th>
+                                                <th className="py-2 pr-3">Statut</th>
+                                                <th className="py-2">Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-[var(--sm-border)]">
+                                            {marqueeItems.map((item) => (
+                                                <tr key={item.id}>
+                                                    <td className="py-2.5 pr-3">
+                                                        <input
+                                                            type="number"
+                                                            value={item.position ?? 0}
+                                                            onChange={(e) => {
+                                                                const val = Number(e.target.value);
+                                                                setMarqueeItems((prev) =>
+                                                                    prev.map((m) => (m.id === item.id ? { ...m, position: val } : m)),
+                                                                );
+                                                            }}
+                                                            className="w-16 rounded border border-[var(--sm-border)] bg-[var(--sm-bg)] px-2 py-1"
+                                                        />
+                                                    </td>
+                                                    <td className="py-2.5 pr-3">
+                                                        <input
+                                                            type="text"
+                                                            value={item.label}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                setMarqueeItems((prev) =>
+                                                                    prev.map((m) => (m.id === item.id ? { ...m, label: val } : m)),
+                                                                );
+                                                            }}
+                                                            className="w-44 rounded border border-[var(--sm-border)] bg-[var(--sm-bg)] px-2 py-1 font-medium"
+                                                        />
+                                                    </td>
+                                                    <td className="py-2.5 pr-3">
+                                                        <input
+                                                            type="text"
+                                                            value={item.url}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                setMarqueeItems((prev) =>
+                                                                    prev.map((m) => (m.id === item.id ? { ...m, url: val } : m)),
+                                                                );
+                                                            }}
+                                                            className="w-52 rounded border border-[var(--sm-border)] bg-[var(--sm-bg)] px-2 py-1"
+                                                        />
+                                                    </td>
+                                                    <td className="py-2.5 pr-3">
+                                                        <select
+                                                            value={item.color || 'white'}
+                                                            onChange={(e) => {
+                                                                const val = e.target.value;
+                                                                setMarqueeItems((prev) =>
+                                                                    prev.map((m) => (m.id === item.id ? { ...m, color: val } : m)),
+                                                                );
+                                                            }}
+                                                            className="rounded border border-[var(--sm-border)] bg-[var(--sm-bg)] px-2 py-1"
+                                                        >
+                                                            <option value="white">Blanc</option>
+                                                            <option value="orange">Orange</option>
+                                                        </select>
+                                                    </td>
+                                                    <td className="py-2.5 pr-3">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => item.id && handleToggleMarquee(item.id, item.isActive !== false)}
+                                                            className={`rounded-full px-3 py-1 font-semibold cursor-pointer ${
+                                                                item.isActive !== false
+                                                                    ? 'bg-emerald-600/15 text-[#0B6B0B]'
+                                                                    : 'bg-neutral-500/15 text-[var(--sm-muted-fg)]'
+                                                            }`}
+                                                        >
+                                                            {item.isActive !== false ? 'Actif' : 'Inactif'}
+                                                        </button>
+                                                    </td>
+                                                    <td className="py-2.5 flex items-center gap-3">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleUpdateMarquee(item)}
+                                                            className="font-semibold text-[#E58A00] hover:underline cursor-pointer"
+                                                        >
+                                                            Enregistrer
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => item.id && handleDeleteMarquee(item.id)}
+                                                            aria-label="Supprimer"
+                                                            className="text-red-600 hover:underline cursor-pointer"
+                                                        >
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </button>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
                                 </div>
                             </div>
                         )}

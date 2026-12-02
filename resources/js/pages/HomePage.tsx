@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { ArrowRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Carousel, CarouselSlide } from '@/components/store/Carousel';
-import { Marquee } from '@/components/store/Marquee';
+import { Marquee, MarqueeItemData } from '@/components/store/Marquee';
 import { ProductCard } from '@/components/store/ProductCard';
 import { PromoRibbon } from '@/components/store/PromoRibbon';
 import { StoreLayout } from '@/components/store/StoreLayout';
@@ -41,6 +41,7 @@ const ACCESSORY_SHOWCASE = [
 export default function HomePage() {
     const { t, language } = useStore();
     const [slides, setSlides] = useState<CarouselSlide[]>(DEFAULT_HERO_SLIDES);
+    const [marqueeItems, setMarqueeItems] = useState<MarqueeItemData[] | undefined>(undefined);
     const [newArrivals, setNewArrivals] = useState<Product[]>([]);
     const [bestSellers, setBestSellers] = useState<Product[]>([]);
     const [sales, setSales] = useState<Product[]>([]);
@@ -59,6 +60,9 @@ export default function HomePage() {
                             alt: s.title || 'Collection Supermade',
                         })),
                     );
+                }
+                if (Array.isArray(data.marqueeItems)) {
+                    setMarqueeItems(data.marqueeItems);
                 }
                 setNewArrivals((data.newArrivals || []).map((p: unknown) => mapApiProductToUi(p, language)));
                 setBestSellers((data.bestSellers || []).map((p: unknown) => mapApiProductToUi(p, language)));
@@ -102,7 +106,7 @@ export default function HomePage() {
             </section>
 
             {/* BANDEAU NOIR DÉFILANT */}
-            <Marquee />
+            <Marquee items={marqueeItems} />
 
             {/* NOUVEL ARRIVAGE */}
             <section className="mx-auto max-w-6xl px-4 py-12 sm:px-6">

@@ -27,6 +27,14 @@ export class CmsController {
         return this.prisma.faqItem.findMany({ orderBy: { position: 'asc' } });
     }
 
+    @Get('marquee')
+    getMarquee() {
+        return this.prisma.marqueeItem.findMany({
+            where: { isActive: true },
+            orderBy: [{ position: 'asc' }, { id: 'asc' }],
+        });
+    }
+
     @Post('contact')
     async submitContact(@Body() body: { name: string; email: string; subject: string; message: string }) {
         const msg = await this.prisma.contactMessage.create({ data: body });

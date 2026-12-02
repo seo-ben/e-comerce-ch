@@ -244,4 +244,59 @@ export class AdminService {
     async getAuditLogs() {
         return this.prisma.auditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 100 });
     }
+
+    async listMarqueeItems() {
+        return this.prisma.marqueeItem.findMany({ orderBy: [{ position: 'asc' }, { id: 'asc' }] });
+    }
+
+    async createMarqueeItem(
+        actorId: string,
+        data: { label: string; url: string; color?: string; position?: number; isActive?: boolean },
+    ) {
+        const created = await this.prisma.marqueeItem.create({
+            data: {
+                label: data.label.trim(),
+                url: data.url.trim() || '/',
+                color: data.color === 'orange' ? 'orange' : 'white',
+                position: Number.isFinite(data.position) ? Number(data.position) : 0,
+                isActive: data.isActive ?? true,
+            },
+        });
+        await this.redis.delByPrefix('catalog:');
+        await this.logAudit(actorId, 'CREATE', 'MarqueeItem', created.id, { label: created.label });
+        return created;
+    }
+
+    async updateMarqueeItem(
+        actorId: string,
+        id: string,
+        data: { label?: string; url?: string; color?: string; position?: number; isActive?: boolean },
+    ) {
+        const existing = await this.prisma.marqueeItem.findUnique({ where: { id } });
+        if (!existing) throw new NotFoundException({ code: 'MARQUEE_NOT_FOUND', message: 'Élément du bandeau introuvable.' });
+
+        const updated = await this.prisma.marqueeItem.update({
+            where: { id },
+            data: {
+                ...(data.label !== undefined ? { label: data.label.trim() } : {}),
+                ...(data.url !== undefined ? { url: data.url.trim() || '/' } : {}),
+                ...(data.color !== undefined ? { color: data.color === 'orange' ? 'orange' : 'white' } : {}),
+                ...(data.position !== undefined ? { position: Number(data.position) } : {}),
+                ...(data.isActive !== undefined ? { isActive: Boolean(data.isActive) } : {}),
+            },
+        });
+        await this.redis.delByPrefix('catalog:');
+        await this.logAudit(actorId, 'UPDATE', 'MarqueeItem', id, data);
+        return updated;
+    }
+
+    async deleteMarqueeItem(actorId: string, id: string) {
+        const existing = await this.prisma.marqueeItem.findUnique({ where: { id } });
+        if (!existing) throw new NotFoundException({ code: 'MARQUEE_NOT_FOUND', message: 'Élément du bandeau introuvable.' });
+
+        await this.prisma.marqueeItem.delete({ where: { id } });
+        await this.redis.delByPrefix('catalog:');
+        await this.logAudit(actorId, 'DELETE', 'MarqueeItem', id, { label: existing.label });
+        return { deleted: true, id };
+    }
 }

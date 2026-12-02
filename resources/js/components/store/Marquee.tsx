@@ -1,27 +1,55 @@
 import { Link } from '@inertiajs/react';
 
-const MARQUEE_ITEMS = [
-    { label: 'Promo 10%', href: '/soldes', orange: false },
-    { label: 'Code promo', href: '/soldes?promo=SUPER10', orange: true },
-    { label: 'Tombola', href: '/tombola', orange: false },
-    { label: 'Livraison', href: '/livraison', orange: true },
+export interface MarqueeItemData {
+    id?: string;
+    label: string;
+    url: string;
+    color?: string;
+    position?: number;
+    isActive?: boolean;
+}
+
+const DEFAULT_MARQUEE_ITEMS: MarqueeItemData[] = [
+    { label: 'Promo 10%', url: '/soldes', color: 'white' },
+    { label: 'Code promo', url: '/soldes?promo=SUPER10', color: 'orange' },
+    { label: 'Tombola', url: '/tombola', color: 'white' },
+    { label: 'Livraison', url: '/livraison', color: 'orange' },
 ];
 
-export function Marquee() {
+interface MarqueeProps {
+    items?: MarqueeItemData[];
+}
+
+export function Marquee({ items }: MarqueeProps) {
+    const activeItems = items === undefined ? DEFAULT_MARQUEE_ITEMS : items.filter((item) => item.isActive !== false);
+
+    if (activeItems.length === 0) {
+        return null;
+    }
+
     const renderItems = (prefix: string) =>
-        MARQUEE_ITEMS.map((item, idx) => (
-            <span key={`${prefix}-${idx}`} className="inline-flex items-center">
-                <Link
-                    href={item.href}
-                    className={`mx-6 sm:mx-10 text-sm sm:text-base underline underline-offset-4 transition-opacity hover:opacity-80 ${
-                        item.orange ? 'text-[#E58A00]' : 'text-white'
-                    }`}
-                >
-                    {item.label}
-                </Link>
-                <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-white" />
-            </span>
-        ));
+        activeItems.map((item, idx) => {
+            const isOrange = item.color === 'orange';
+            const className = `mx-6 sm:mx-10 text-sm sm:text-base underline underline-offset-4 transition-opacity hover:opacity-80 ${
+                isOrange ? 'text-[#E58A00]' : 'text-white'
+            }`;
+            const isExternal = /^https?:\/\//i.test(item.url);
+
+            return (
+                <span key={`${prefix}-${item.id ?? idx}`} className="inline-flex items-center">
+                    {isExternal ? (
+                        <a href={item.url} target="_blank" rel="noreferrer" className={className}>
+                            {item.label}
+                        </a>
+                    ) : (
+                        <Link href={item.url || '/'} className={className}>
+                            {item.label}
+                        </Link>
+                    )}
+                    <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-white" />
+                </span>
+            );
+        });
 
     return (
         <div

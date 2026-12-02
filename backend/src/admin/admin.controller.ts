@@ -224,4 +224,31 @@ export class AdminController {
     auditLogs() {
         return this.adminService.getAuditLogs();
     }
+
+    @Get('marquee')
+    listMarquee() {
+        return this.adminService.listMarqueeItems();
+    }
+
+    @Post('marquee')
+    createMarquee(
+        @CurrentUser() user: AuthUserPayload,
+        @Body() body: { label: string; url: string; color?: string; position?: number; isActive?: boolean },
+    ) {
+        return this.adminService.createMarqueeItem(user.sub, body);
+    }
+
+    @Patch('marquee/:id')
+    updateMarquee(
+        @CurrentUser() user: AuthUserPayload,
+        @Param('id') id: string,
+        @Body() body: { label?: string; url?: string; color?: string; position?: number; isActive?: boolean },
+    ) {
+        return this.adminService.updateMarqueeItem(user.sub, id, body);
+    }
+
+    @Delete('marquee/:id')
+    deleteMarquee(@CurrentUser() user: AuthUserPayload, @Param('id') id: string) {
+        return this.adminService.deleteMarqueeItem(user.sub, id);
+    }
 }
